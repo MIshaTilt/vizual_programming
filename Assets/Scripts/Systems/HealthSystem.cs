@@ -5,14 +5,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Параллельная система контроля здоровья сущностей (слайды 4, 5, 6 методички 3).
-    /// Использует:
-    /// 1. EntityQuery через QueryBuilder с фильтрацией WithDisabled<DeadTag>() (слайд 4).
-    /// 2. Атрибут [WithChangeFilter(typeof(HealthData))] над джобой (слайды 4, 5).
-    /// 3. EntityCommandBuffer.ParallelWriter с [ChunkIndexInQuery] и принудительным
-    ///    завершением state.Dependency.Complete() перед Playback (слайды 5, 6).
-    /// </summary>
     [UpdateAfter(typeof(StaminaSystem))]
     [BurstCompile]
     public partial struct HealthSystem : ISystem
@@ -43,16 +35,12 @@ namespace VisualProgramming.Capsules
 
             state.Dependency = job.ScheduleParallel(_healthSystemQuery, state.Dependency);
 
-            // Обязательное ожидание завершения параллельной джобы перед Playback (слайд 6)
             state.Dependency.Complete();
             ecb.Playback(state.EntityManager);
             ecb.Dispose();
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба проверки здоровья с фильтром изменений [WithChangeFilter] (слайд 5 методички 3).
-    /// </summary>
     [WithChangeFilter(typeof(HealthData))]
     [BurstCompile]
     public partial struct HealthJob : IJobEntity

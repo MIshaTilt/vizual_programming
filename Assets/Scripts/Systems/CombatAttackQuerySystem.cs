@@ -7,11 +7,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Параллельная система регистрации атак и записи урона в NativeList (слайды 7–9 методички 3).
-    /// Запускает параллельную джобу CombatAttackQueryJob (IJobEntity), которая через
-    /// NativeList<DamageEvent>.ParallelWriter записывает события урона без гонки данных.
-    /// </summary>
     [UpdateAfter(typeof(StaminaSystem))]
     [BurstCompile]
     public partial struct CombatAttackQuerySystem : ISystem
@@ -29,8 +24,6 @@ namespace VisualProgramming.Capsules
                 .WithDisabled<DeadTag>()
                 .Build();
 
-            // Аллоцируем NativeList в адресном пространстве текущего рантайм-мира,
-            // так как в Unity 6 SubScene запекается в отдельном процессе AssetImportWorker
             _runtimeDamages = new NativeList<DamageEvent>(1024, Allocator.Persistent);
         }
 
@@ -45,7 +38,6 @@ namespace VisualProgramming.Capsules
                 return;
             }
 
-            // Гарантируем достаточную вместимость перед параллельным вызовом AddNoResize
             int requiredCapacity = _attackersQuery.CalculateEntityCount() * 2 + 64;
             if (_runtimeDamages.Capacity < requiredCapacity)
             {
@@ -63,14 +55,12 @@ namespace VisualProgramming.Capsules
                 DeltaTime = SystemAPI.Time.DeltaTime
             };
 
-            // Планируем параллельную запись урона в очередь работ (слайд 9)
             state.Dependency = job.ScheduleParallel(_attackersQuery, state.Dependency);
         }
 
         [BurstCompile]
         public void OnDestroy(ref SystemState state)
         {
-            // Освобождение неуправляемой памяти NativeList при уничтожении мира (слайд 9)
             state.Dependency.Complete();
             if (_runtimeDamages.IsCreated)
             {
@@ -79,11 +69,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба IJobEntity для записи событий урона в NativeList.ParallelWriter (слайд 9 методички 3).
-    /// Использует атрибут [NativeDisableContainerSafetyRestriction], так как безопасность гарантируется
-    /// цепочкой зависимостей state.Dependency между CombatAttackQuerySystem и CombatDamageHandlerSystem.
-    /// </summary>
     [BurstCompile]
     public partial struct CombatAttackQueryJob : IJobEntity
     {
@@ -109,7 +94,6 @@ namespace VisualProgramming.Capsules
 
             float distance = math.distance(myPos, targetPos);
 
-            // 1. Если капсула подошла на дистанцию атаки к цели — параллельно записываем урон по цели
             if (distance <= attacker.AttackRange)
             {
                 Damages.AddNoResize(new DamageEvent
@@ -119,7 +103,6 @@ namespace VisualProgramming.Capsules
                 });
             }
 
-            // 2. Защитное поле вокруг цели также наносит ответный урон капсулам в радиусе 5 метров
             if (distance <= 5.0f)
             {
                 Damages.AddNoResize(new DamageEvent

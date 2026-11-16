@@ -7,11 +7,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Параллельная система пространственных физических запросов через CollisionWorld (п. 1 задания 4, слайды 3–5 методички 4).
-    /// Получает PhysicsWorldSingleton -> CollisionWorld и передает его в параллельную джобу IJobEntity,
-    /// использующую методы OverlapSphere и CastRay.
-    /// </summary>
     [UpdateBefore(typeof(MovementSystem))]
     [UpdateAfter(typeof(TargetUpdateSystem))]
     [BurstCompile]
@@ -36,7 +31,6 @@ namespace VisualProgramming.Capsules
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            // Получение CollisionWorld из синглтона PhysicsWorldSingleton (слайды 3, 4 методички 4)
             PhysicsWorldSingleton physicsWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
             CollisionWorld collisionWorld = physicsWorld.CollisionWorld;
 
@@ -48,14 +42,10 @@ namespace VisualProgramming.Capsules
                 TargetLookup = targetLookup
             };
 
-            // Планируем параллельное выполнение пространственных запросов в IJobEntity (слайд 4)
             state.Dependency = job.ScheduleParallel(_sensorQuery, state.Dependency);
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба IJobEntity, использующая OverlapSphere и CastRay структуры CollisionWorld (слайды 4, 5 методички 4).
-    /// </summary>
     [BurstCompile]
     public partial struct CapsulePhysicsSensorJob : IJobEntity
     {
@@ -65,7 +55,6 @@ namespace VisualProgramming.Capsules
         [BurstCompile]
         public void Execute(ref AttackerData attacker, ref MoveData move, in LocalTransform transform)
         {
-            // Настройка фильтра коллизий CollisionFilter (слайды 3, 4)
             CollisionFilter filter = new CollisionFilter
             {
                 BelongsTo = ~0u,
@@ -73,7 +62,6 @@ namespace VisualProgramming.Capsules
                 GroupIndex = 0
             };
 
-            // 1. Использование CollisionWorld.OverlapSphere внутри IJobEntity для поиска ближайшей цели в радиусе (слайд 4)
             NativeList<DistanceHit> distanceHits = new NativeList<DistanceHit>(Allocator.TempJob);
             float searchRadius = math.max(attacker.AttackRange * 5f, 20f);
 
@@ -101,7 +89,6 @@ namespace VisualProgramming.Capsules
             }
             distanceHits.Dispose();
 
-            // 2. Использование CollisionWorld.CastRay внутри IJobEntity для проверки прямой видимости перед капсулой (слайд 5)
             float3 forwardDir = math.forward(transform.Rotation);
             RaycastInput raycastInput = new RaycastInput
             {

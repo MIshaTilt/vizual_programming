@@ -5,10 +5,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Параллельная система патрулирования по путевым точкам из DynamicBuffer (методички 2 и 3).
-    /// Использует IJobEntity для параллельного обхода маршрута из DynamicBuffer<WaypointElement>.
-    /// </summary>
     [UpdateBefore(typeof(TargetUpdateSystem))]
     [BurstCompile]
     public partial struct TargetPatrolSystem : ISystem
@@ -31,9 +27,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба перемещения по путевым точкам из DynamicBuffer<WaypointElement>.
-    /// </summary>
     [BurstCompile]
     public partial struct TargetPatrolJob : IJobEntity
     {

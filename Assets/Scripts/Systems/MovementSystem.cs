@@ -7,13 +7,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Параллельная система перемещения капсул к их целевой позиции (методички 3 и 4).
-    /// Поддерживает:
-    /// 1. Физическое движение через PhysicsVelocity.Linear и блокировку наклона капсулы
-    ///    через PhysicsMass.InverseInertia (слайды 2, 3 методички 4).
-    /// 2. Трансформ-движение для сущностей без PhysicsVelocity.
-    /// </summary>
     [UpdateBefore(typeof(StaminaSystem))]
     [BurstCompile]
     public partial struct MovementSystem : ISystem
@@ -51,7 +44,6 @@ namespace VisualProgramming.Capsules
             EntityCommandBuffer.ParallelWriter parallelEcb = ecb.AsParallelWriter();
             float deltaTime = SystemAPI.Time.DeltaTime;
 
-            // 1. Физическое движение через PhysicsVelocity + ограничение вращения PhysicsMass (слайды 2, 3 методички 4)
             if (!_physicsMovementQuery.IsEmptyIgnoreFilter)
             {
                 var uprightJob = new PhysicsUprightAndRotationJob();
@@ -65,7 +57,6 @@ namespace VisualProgramming.Capsules
                 state.Dependency = physicsJob.ScheduleParallel(_physicsMovementQuery, state.Dependency);
             }
 
-            // 2. Прямое движение через LocalTransform (для нефизических сущностей)
             if (!_transformMovementQuery.IsEmptyIgnoreFilter)
             {
                 var transformJob = new MovementJob
@@ -82,17 +73,12 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба фиксации вертикального положения капсулы через PhysicsMass.InverseInertia (слайд 2 методички 4)
-    /// и поворота в сторону цели.
-    /// </summary>
     [BurstCompile]
     public partial struct PhysicsUprightAndRotationJob : IJobEntity
     {
         [BurstCompile]
         public void Execute(ref PhysicsMass physicsMass, ref LocalTransform transform, in MoveData move)
         {
-            // Ограничение поворота по осям X и Z (Rotation Constraints), чтобы капсула не падала (слайд 2 методички 4)
             physicsMass.InverseInertia = new float3(0f, physicsMass.InverseInertia.y, 0f);
 
             float3 currentPos = transform.Position;
@@ -107,9 +93,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба физического перемещения капсул через PhysicsVelocity.Linear (слайд 3 методички 4).
-    /// </summary>
     [BurstCompile]
     public partial struct PhysicsMovementJob : IJobEntity
     {
@@ -136,12 +119,10 @@ namespace VisualProgramming.Capsules
             {
                 float3 dirNormalized = math.normalize(direction);
 
-                // Движение за счет физики через PhysicsVelocity.Linear (слайд 3 методички 4)
                 float3 desiredVelocity = dirNormalized * move.Speed;
                 physicsVelocity.Linear = new float3(desiredVelocity.x, physicsVelocity.Linear.y, desiredVelocity.z);
                 physicsVelocity.Angular = float3.zero;
 
-                // Расход выносливости
                 stamina.Current -= stamina.DrainRate * DeltaTime;
 
                 if (stamina.Current <= 0f)
@@ -158,9 +139,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба движения для сущностей без компонента PhysicsVelocity.
-    /// </summary>
     [BurstCompile]
     public partial struct MovementJob : IJobEntity
     {

@@ -5,10 +5,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Параллельная система кругового движения цели (методички 1 и 3).
-    /// Переписана на IJobEntity с планированием через ScheduleParallel.
-    /// </summary>
     [UpdateBefore(typeof(TargetUpdateSystem))]
     [BurstCompile]
     public partial struct TargetMovementSystem : ISystem
@@ -31,9 +27,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба кругового перемещения вокруг центральной точки.
-    /// </summary>
     [BurstCompile]
     public partial struct TargetCircularMovementJob : IJobEntity
     {

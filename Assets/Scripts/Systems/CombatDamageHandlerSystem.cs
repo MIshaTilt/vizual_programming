@@ -8,12 +8,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Система последовательной обработки накопленного буфера урона через IJob (слайд 10 методички 3).
-    /// Запускается строго после CombatAttackQuerySystem и до HealthSystem.
-    /// Выполняется в одном рабочем потоке (Schedule), поэтому безопасно модифицирует
-    /// ComponentLookup<HealthData> без гонки данных, когда несколько капсул одновременно атакуют одну цель.
-    /// </summary>
     [UpdateAfter(typeof(CombatAttackQuerySystem))]
     [UpdateBefore(typeof(HealthSystem))]
     [BurstCompile]
@@ -43,7 +37,6 @@ namespace VisualProgramming.Capsules
                 return;
             }
 
-            // В IJob (один рабочий поток) ComponentLookup можно использовать для чтения и записи (isReadOnly: false) (слайд 10)
             ComponentLookup<HealthData> healthLookup = SystemAPI.GetComponentLookup<HealthData>(false);
 
             var job = new CombatDamageHandlerJob
@@ -52,14 +45,10 @@ namespace VisualProgramming.Capsules
                 HealthLookup = healthLookup
             };
 
-            // Планируем последовательный джоб IJob в цепочку зависимостей state.Dependency (слайд 10)
             state.Dependency = job.Schedule(state.Dependency);
         }
     }
 
-    /// <summary>
-    /// Последовательная джоба IJob для применения всех событий урона из NativeList (слайд 10 методички 3).
-    /// </summary>
     [BurstCompile]
     public struct CombatDamageHandlerJob : IJob
     {

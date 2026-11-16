@@ -6,10 +6,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Параллельная система удаления Entity через EntityCommandBuffer.ParallelWriter
-    /// (задание 2 + оптимизация под Jobs из задания 3, слайды 5–7).
-    /// </summary>
     [UpdateAfter(typeof(HealthSystem))]
     [BurstCompile]
     public partial struct CapsuleCatchAndDestroySystem : ISystem
@@ -35,7 +31,6 @@ namespace VisualProgramming.Capsules
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            // Если на сцене нет ни живых капсул со временем жизни, ни мертвых капсул — ничего не делаем
             if (_lifetimeQuery.IsEmptyIgnoreFilter && _deadQuery.IsEmptyIgnoreFilter)
             {
                 return;
@@ -46,14 +41,11 @@ namespace VisualProgramming.Capsules
                 return;
             }
 
-            // Передаем ComponentLookup только для чтения внутрь джобы (слайды 6, 7),
-            // не вызывая чтение на главном потоке до завершения TargetPatrolJob
             ComponentLookup<LocalTransform> transformLookup = SystemAPI.GetComponentLookup<LocalTransform>(true);
 
             EntityCommandBuffer ecb = new EntityCommandBuffer(Allocator.TempJob);
             EntityCommandBuffer.ParallelWriter parallelEcb = ecb.AsParallelWriter();
 
-            // 1. Параллельная джоба проверки поимки цели и истечения времени жизни
             if (!_lifetimeQuery.IsEmptyIgnoreFilter)
             {
                 var catchJob = new CapsuleCatchAndLifetimeJob
@@ -66,7 +58,6 @@ namespace VisualProgramming.Capsules
                 state.Dependency = catchJob.ScheduleParallel(_lifetimeQuery, state.Dependency);
             }
 
-            // 2. Параллельная джоба удаления погибших сущностей (с активным DeadTag)
             if (!_deadQuery.IsEmptyIgnoreFilter)
             {
                 var deadCleanupJob = new DeadCapsuleDestroyJob
@@ -76,17 +67,12 @@ namespace VisualProgramming.Capsules
                 state.Dependency = deadCleanupJob.ScheduleParallel(_deadQuery, state.Dependency);
             }
 
-            // Дожидаемся завершения параллельных джобов перед воспроизведением команд удаления (слайд 6)
             state.Dependency.Complete();
             ecb.Playback(state.EntityManager);
             ecb.Dispose();
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба проверки дистанции до цели и времени жизни капсулы.
-    /// Считывает позицию цели потокобезопасно внутри джобы через [ReadOnly] ComponentLookup<LocalTransform>.
-    /// </summary>
     [BurstCompile]
     public partial struct CapsuleCatchAndLifetimeJob : IJobEntity
     {
@@ -125,9 +111,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба уничтожения сущностей с включенным компонентом DeadTag.
-    /// </summary>
     [BurstCompile]
     public partial struct DeadCapsuleDestroyJob : IJobEntity
     {

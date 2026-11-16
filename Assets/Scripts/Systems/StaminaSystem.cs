@@ -4,10 +4,6 @@ using Unity.Entities;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Параллельная система восстановления выносливости у истощенных капсул (слайды 4–6 методички 3).
-    /// Использует EntityQuery через QueryBuilder и EntityCommandBuffer.ParallelWriter.
-    /// </summary>
     [UpdateAfter(typeof(MovementSystem))]
     [BurstCompile]
     public partial struct StaminaSystem : ISystem
@@ -45,9 +41,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба восстановления выносливости (слайды 2, 5 методички 3).
-    /// </summary>
     [BurstCompile]
     public partial struct StaminaRecoveryJob : IJobEntity
     {

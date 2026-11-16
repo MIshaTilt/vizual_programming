@@ -7,11 +7,6 @@ using Unity.Physics.Systems;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Система обработки физических столкновений и триггеров через ICollisionEventsJob и ITriggerEventsJob
-    /// (п. 2 задания 4, слайды 5–7 методички 4).
-    /// Обновляется в группе PhysicsSystemGroup строго после PhysicsSimulationGroup.
-    /// </summary>
     [UpdateInGroup(typeof(PhysicsSystemGroup))]
     [UpdateAfter(typeof(PhysicsSimulationGroup))]
     [BurstCompile]
@@ -27,11 +22,9 @@ namespace VisualProgramming.Capsules
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            // Получаем SimulationSingleton и PhysicsWorld для расчета деталей коллизий (слайд 6)
             var simulation = SystemAPI.GetSingleton<SimulationSingleton>();
             var physicsWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>().PhysicsWorld;
 
-            // 1. Планируем джобу физических столкновений ICollisionEventsJob (слайды 6, 7)
             var collisionJob = new CapsuleCollisionEventJob
             {
                 PhysicsWorld = physicsWorld,
@@ -41,7 +34,6 @@ namespace VisualProgramming.Capsules
             };
             state.Dependency = collisionJob.Schedule(simulation, state.Dependency);
 
-            // 2. Планируем джобу физических триггеров ITriggerEventsJob (слайд 6)
             var triggerJob = new CapsuleTriggerEventJob
             {
                 TargetLookup = SystemAPI.GetComponentLookup<TargetTag>(true),
@@ -52,12 +44,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Джоба обработки физических столкновений ICollisionEventsJob (слайды 6, 7 методички 4).
-    /// Поскольку ICollisionEventsJob выполняется в одном потоке, ComponentLookup<HealthData>
-    /// безопасно используется для записи без гонки данных.
-    /// Проверка EntityA и EntityB выполняется в обе стороны (слайд 7).
-    /// </summary>
     [BurstCompile]
     public partial struct CapsuleCollisionEventJob : ICollisionEventsJob
     {
@@ -72,7 +58,6 @@ namespace VisualProgramming.Capsules
             Entity entityA = collisionEvent.EntityA;
             Entity entityB = collisionEvent.EntityB;
 
-            // Столкновение: EntityA = Цель, EntityB = Капсула (слайд 7)
             if (TargetLookup.TryGetComponent(entityA, out _) && CapsuleLookup.TryGetComponent(entityB, out _))
             {
                 var details = collisionEvent.CalculateDetails(ref PhysicsWorld);
@@ -83,14 +68,12 @@ namespace VisualProgramming.Capsules
                     targetHealth.ValueRW.Current = math.max(0f, targetHealth.ValueRO.Current - impactDamage);
                 }
 
-                // При прямом физическом столкновении с целью капсула наносит удар и разрушается
                 if (HealthLookup.TryGetRefRW(entityB, out RefRW<HealthData> capsuleHealth))
                 {
                     capsuleHealth.ValueRW.Current = 0f;
                 }
             }
 
-            // Столкновение в обратную сторону: EntityB = Цель, EntityA = Капсула (слайд 7)
             if (TargetLookup.TryGetComponent(entityB, out _) && CapsuleLookup.TryGetComponent(entityA, out _))
             {
                 var details = collisionEvent.CalculateDetails(ref PhysicsWorld);
@@ -109,9 +92,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Джоба обработки пересечения триггеров ITriggerEventsJob (слайд 6 методички 4).
-    /// </summary>
     [BurstCompile]
     public partial struct CapsuleTriggerEventJob : ITriggerEventsJob
     {
