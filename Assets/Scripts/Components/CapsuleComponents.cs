@@ -137,4 +137,50 @@ namespace VisualProgramming.Capsules
     {
         public NativeList<DamageEvent> Damages;
     }
+
+    // ==========================================
+    // КОМПОНЕНТЫ СВЯЗИ ENTITY И GAMEOBJECT (Задание 5)
+    // ==========================================
+
+    /// <summary>
+    /// Синглтон-компонент пользовательского ввода из мира GameObject в мир Entity.
+    /// </summary>
+    public struct TargetInputData : IComponentData
+    {
+        public float3 MovementDirection;
+        public bool IsManualControlActive;
+        public bool TriggerDashBoost;
+    }
+
+    /// <summary>
+    /// Счетчик уничтоженных капсул (агрегируется в ECS).
+    /// </summary>
+    public struct CapsulesDestroyedStats : IComponentData
+    {
+        public int TotalDestroyed;
+    }
+
+    /// <summary>
+    /// Предварительно агрегированный в Burst/Jobs синглтон телеметрии для чтения из HUD.
+    /// </summary>
+    public struct GameTelemetrySingleton : IComponentData
+    {
+        public float TargetCurrentHealth;
+        public float TargetMaxHealth;
+        public float NearestCapsuleHealth;
+        public float NearestCapsuleDistance;
+        public int ActiveCapsulesCount;
+        public int DestroyedCapsulesCount;
+        public int CurrentWaveIndex;
+        public bool AllWavesSpawned;
+    }
+
+    /// <summary>
+    /// Промежуточная структура выборки расстояния и здоровья для параллельного сбора телеметрии.
+    /// </summary>
+    public struct CapsuleTelemetrySample
+    {
+        public float DistanceSq;
+        public float Health;
+    }
 }

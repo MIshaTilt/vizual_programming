@@ -12,6 +12,7 @@ namespace VisualProgramming.Capsules
     {
         private EntityQuery _lifetimeQuery;
         private EntityQuery _deadQuery;
+        private EntityQuery _allCapsulesQuery;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -25,6 +26,10 @@ namespace VisualProgramming.Capsules
 
             _deadQuery = SystemAPI.QueryBuilder()
                 .WithAll<HealthData, DeadTag>()
+                .Build();
+
+            _allCapsulesQuery = SystemAPI.QueryBuilder()
+                .WithAll<MoveData>()
                 .Build();
         }
 
@@ -68,8 +73,15 @@ namespace VisualProgramming.Capsules
             }
 
             state.Dependency.Complete();
+            int countBefore = _allCapsulesQuery.CalculateEntityCount();
             ecb.Playback(state.EntityManager);
             ecb.Dispose();
+            int countAfter = _allCapsulesQuery.CalculateEntityCount();
+            int destroyedNow = math.max(0, countBefore - countAfter);
+            if (destroyedNow > 0 && SystemAPI.TryGetSingletonRW<CapsulesDestroyedStats>(out var stats))
+            {
+                stats.ValueRW.TotalDestroyed += destroyedNow;
+            }
         }
     }
 

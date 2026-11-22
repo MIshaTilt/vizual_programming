@@ -160,6 +160,9 @@ namespace VisualProgramming.Editor
 
             // Компонент конфигурации волн через Blob (слайды 1-4 методички 2)
             WaveConfigAuthoring waveConfigAuth = spawnerGO.AddComponent<WaveConfigAuthoring>();
+
+            // Синглтоны обмена данными между Entity и GameObject (Задание 5)
+            spawnerGO.AddComponent<GameBridgeSingletonsAuthoring>();
             waveConfigAuth.Waves = new List<EnemiesWaveData>
             {
                 new EnemiesWaveData
@@ -250,11 +253,27 @@ namespace VisualProgramming.Editor
                 Debug.LogError($"[SceneSetupHelper] Failed to load SceneAsset at {subScenePath}");
             }
 
+            // Настройка GameObject-мостов связи с миром Entity (Задание 5)
+            GameObject bridgeGO = GameObject.Find("GameBridgeManager");
+            if (bridgeGO == null)
+            {
+                bridgeGO = new GameObject("GameBridgeManager");
+            }
+            if (bridgeGO.GetComponent<TargetInputBridge>() == null)
+            {
+                bridgeGO.AddComponent<TargetInputBridge>();
+            }
+            if (bridgeGO.GetComponent<GameHudBridge>() == null)
+            {
+                bridgeGO.AddComponent<GameHudBridge>();
+            }
+            EditorUtility.SetDirty(bridgeGO);
+
             EditorSceneManager.SaveScene(mainScene, mainScenePath);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            Debug.Log("[SceneSetupHelper] Setup Practical Task 4 (Unity Physics & Jobs) successfully completed!");
+            Debug.Log("[SceneSetupHelper] Setup Practical Task 5 (Entity <-> GameObject, Physics & Jobs) successfully completed!");
         }
 
         [MenuItem("Tools/Setup And Validate Practical Task")]
@@ -267,7 +286,7 @@ namespace VisualProgramming.Editor
         [MenuItem("Tools/Validate Practical Task")]
         public static void ValidatePracticalTask()
         {
-            Debug.Log("=== VALIDATING PRACTICAL TASK 4 (UNITY PHYSICS & JOBS) ===");
+            Debug.Log("=== VALIDATING PRACTICAL TASK 5 (ENTITY <-> GAMEOBJECT, PHYSICS & JOBS) ===");
 
             // 1. Проверяем наличие префабов и компонентов физики (Rigidbody + Collider с providesContacts)
             string[] requiredPrefabs = {
@@ -355,6 +374,14 @@ namespace VisualProgramming.Editor
             }
             Debug.Log($"[Validation] WaveConfigAuthoring with {waveConfig.Waves.Count} waves for Blob: OK");
 
+            var bridgeSingletons = Object.FindFirstObjectByType<GameBridgeSingletonsAuthoring>();
+            if (bridgeSingletons == null)
+            {
+                Debug.LogError("[Validation] GameBridgeSingletonsAuthoring missing in SubScene!");
+                return;
+            }
+            Debug.Log("[Validation] GameBridgeSingletonsAuthoring in SubScene: OK");
+
             // 3. Проверяем главную сцену
             string mainScenePath = "Assets/Scenes/SampleScene.unity";
             Scene mainScene = EditorSceneManager.OpenScene(mainScenePath, OpenSceneMode.Single);
@@ -366,7 +393,16 @@ namespace VisualProgramming.Editor
             }
             Debug.Log($"[Validation] SubScene in SampleScene references '{subSceneComp.SceneAsset.name}': OK");
 
-            Debug.Log("=== ALL PRACTICAL TASK 4 CHECKS PASSED SUCCESSFULLY ===");
+            var inputBridge = Object.FindFirstObjectByType<TargetInputBridge>();
+            var hudBridge = Object.FindFirstObjectByType<GameHudBridge>();
+            if (inputBridge == null || hudBridge == null)
+            {
+                Debug.LogError("[Validation] TargetInputBridge or GameHudBridge missing in SampleScene!");
+                return;
+            }
+            Debug.Log("[Validation] GameObject Bridges (TargetInputBridge & GameHudBridge) in SampleScene: OK");
+
+            Debug.Log("=== ALL PRACTICAL TASK 5 CHECKS PASSED SUCCESSFULLY ===");
         }
 
         private static GameObject CreateAndSaveCapsulePrefab(

@@ -18,9 +18,13 @@ namespace VisualProgramming.Capsules
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            SystemAPI.TryGetSingleton<TargetInputData>(out TargetInputData inputData);
+
             var job = new TargetPatrolJob
             {
-                DeltaTime = SystemAPI.Time.DeltaTime
+                DeltaTime = SystemAPI.Time.DeltaTime,
+                Input = inputData,
+                ArenaHalfExtent = 16f
             };
 
             state.Dependency = job.ScheduleParallel(state.Dependency);
@@ -31,6 +35,8 @@ namespace VisualProgramming.Capsules
     public partial struct TargetPatrolJob : IJobEntity
     {
         public float DeltaTime;
+        public TargetInputData Input;
+        public float ArenaHalfExtent;
 
         [BurstCompile]
         public void Execute(
@@ -38,6 +44,22 @@ namespace VisualProgramming.Capsules
             ref WaypointPatrolData patrol,
             in DynamicBuffer<WaypointElement> waypoints)
         {
+            if (math.lengthsq(Input.MovementDirection) > 0.001f)
+            {
+                float3 moveDir = math.normalizesafe(new float3(Input.MovementDirection.x, 0f, Input.MovementDirection.z));
+                float speedMultiplier = Input.TriggerDashBoost ? 1.8f : 1.0f;
+                float3 pos = transform.Position + moveDir * (patrol.Speed * speedMultiplier * DeltaTime);
+                pos.x = math.clamp(pos.x, -ArenaHalfExtent, ArenaHalfExtent);
+                pos.z = math.clamp(pos.z, -ArenaHalfExtent, ArenaHalfExtent);
+                transform.Position = pos;
+                transform.Rotation = quaternion.LookRotationSafe(moveDir, math.up());
+                return;
+            }
+            else if (Input.IsManualControlActive)
+            {
+                return;
+            }
+
             if (waypoints.IsEmpty)
             {
                 return;
