@@ -160,9 +160,7 @@ namespace VisualProgramming.Capsules
         public int TotalDestroyed;
     }
 
-    /// <summary>
-    /// Предварительно агрегированный в Burst/Jobs синглтон телеметрии для чтения из HUD.
-    /// </summary>
+
     public struct GameTelemetrySingleton : IComponentData
     {
         public float TargetCurrentHealth;
@@ -180,50 +178,28 @@ namespace VisualProgramming.Capsules
         public int FlowFieldSwampCells;
     }
 
-    /// <summary>
-    /// Промежуточная структура выборки расстояния и здоровья для параллельного сбора телеметрии.
-    /// </summary>
     public struct CapsuleTelemetrySample
     {
         public float DistanceSq;
         public float Health;
     }
 
-    // ==========================================
-    // КОМПОНЕНТЫ ПОИСКА ПУТИ (FLOW FIELD) И STATE MACHINE (Задание 6)
-    // ==========================================
-
-    /// <summary>
-    /// Общий маркерный интерфейс для компонентов-тегов состояний State Machine (слайд 6 методички 6).
-    /// </summary>
     public interface IStateTag
     {
     }
 
-    /// <summary>
-    /// Состояние преследования цели по Flow Field.
-    /// </summary>
     public struct CapsuleChaseState : IComponentData, IEnableableComponent, IStateTag
     {
     }
 
-    /// <summary>
-    /// Состояние сближения и атаки по цели в радиусе поражения.
-    /// </summary>
     public struct CapsuleAttackState : IComponentData, IEnableableComponent, IStateTag
     {
     }
 
-    /// <summary>
-    /// Состояние отдыха и восстановления выносливости после истощения.
-    /// </summary>
     public struct CapsuleRestState : IComponentData, IEnableableComponent, IStateTag
     {
     }
 
-    /// <summary>
-    /// Синглтон навигационной сетки и поля направлений Flow Field (управляется системой FlowFieldPathfindingSystem).
-    /// </summary>
     [ChunkSerializable]
     public struct FlowFieldSingleton : IComponentData
     {
@@ -240,9 +216,6 @@ namespace VisualProgramming.Capsules
         public NativeArray<byte> BaseCosts;
     }
 
-    /// <summary>
-    /// Элемент приоритетной очереди для алгоритма Дейкстры при построении Flow Field.
-    /// </summary>
     public struct FlowQueueNode
     {
         public int CellIndex;
