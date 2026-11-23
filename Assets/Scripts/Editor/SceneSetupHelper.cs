@@ -22,7 +22,9 @@ namespace VisualProgramming.Editor
         [MenuItem("Tools/Setup Practical Task Scene")]
         public static void SetupPracticalScene()
         {
-            Debug.Log("[SceneSetupHelper] Starting Practical Task 4 (Unity Physics & Jobs) scene setup...");
+            Debug.Log("[SceneSetupHelper] Starting Practical Task 6 (Flow Field & State Machine) scene setup...");
+
+            EnsurePhysicsLayers();
 
             string scenesDir = "Assets/Scenes";
             if (!AssetDatabase.IsValidFolder(scenesDir))
@@ -48,6 +50,8 @@ namespace VisualProgramming.Editor
             Material balancedMat = CreateOrGetMaterial("Assets/Materials/BalancedCapsuleMat.mat", new Color(0.2f, 0.7f, 1f));// Синий/голубой (Сбалансированная)
             Material tankMat = CreateOrGetMaterial("Assets/Materials/TankCapsuleMat.mat", new Color(0.2f, 0.85f, 0.35f));     // Зеленый (Танк)
             Material groundMat = CreateOrGetMaterial("Assets/Materials/GroundMat.mat", new Color(0.22f, 0.25f, 0.28f));     // Темно-серый (Арена)
+            Material wallMat = CreateOrGetMaterial("Assets/Materials/WallMat.mat", new Color(0.45f, 0.48f, 0.52f));         // Серый (Стены)
+            Material swampMat = CreateOrGetMaterial("Assets/Materials/SwampMat.mat", new Color(0.35f, 0.18f, 0.42f));       // Фиолетовый (Болото)
 
             // Создаем заготовки физических префабов для PrefabHolder (Задания 2, 3, 4)
             GameObject fastPrefab = CreateAndSaveCapsulePrefab(
@@ -112,7 +116,7 @@ namespace VisualProgramming.Editor
             // Цель (Target) с коллайдером (providesContacts = true) и Rigidbody (слайды 1, 6, 7 методички 4)
             GameObject target = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             target.name = "Target";
-            target.transform.position = new Vector3(0f, 0.6f, 0f);
+            target.transform.position = new Vector3(6f, 0.6f, 6f);
             target.transform.localScale = Vector3.one * 1.2f;
             if (targetMat != null) target.GetComponent<MeshRenderer>().sharedMaterial = targetMat;
 
@@ -195,10 +199,21 @@ namespace VisualProgramming.Editor
                 }
             };
 
-            // Начальные физические капсулы на сцене
-            CreateCapsuleObjectInScene("Initial_Capsule_1", new Vector3(-4f, 1.1f, -4f), 3.2f, 100f, 20f, 25f, balancedMat);
-            CreateCapsuleObjectInScene("Initial_Capsule_2", new Vector3(4f, 1.1f, 4f), 4.8f, 60f, 30f, 20f, fastMat);
-            CreateCapsuleObjectInScene("Initial_Capsule_3", new Vector3(-4f, 1.1f, 4f), 2.2f, 160f, 15f, 30f, tankMat);
+            // Препятствия (Слой 6 - Obstacle) и зоны болота (Слой 7 - Swamp) для Flow Field (Задание 6)
+            CreateObstacleWall("Wall_North", new Vector3(0f, 1.0f, 3.2f), new Vector3(4.0f, 2.0f, 1.0f), wallMat);
+            CreateObstacleWall("Wall_South", new Vector3(0f, 1.0f, -3.2f), new Vector3(4.0f, 2.0f, 1.0f), wallMat);
+            CreateObstacleWall("Wall_East", new Vector3(3.2f, 1.0f, 0f), new Vector3(1.0f, 2.0f, 4.0f), wallMat);
+            CreateObstacleWall("Wall_West", new Vector3(-3.2f, 1.0f, 0f), new Vector3(1.0f, 2.0f, 4.0f), wallMat);
+            CreateObstacleWall("Wall_Outer_East", new Vector3(8.5f, 1.0f, 0f), new Vector3(1.0f, 2.0f, 5.0f), wallMat);
+            CreateObstacleWall("Wall_Outer_West", new Vector3(-8.5f, 1.0f, 0f), new Vector3(1.0f, 2.0f, 5.0f), wallMat);
+
+            CreateSwampZone("Swamp_North", new Vector3(0f, 0.05f, 8.5f), new Vector3(4.0f, 0.1f, 3.0f), swampMat);
+            CreateSwampZone("Swamp_South", new Vector3(0f, 0.05f, -8.5f), new Vector3(4.0f, 0.1f, 3.0f), swampMat);
+
+            // Начальные физические капсулы на сцене (вне стен)
+            CreateCapsuleObjectInScene("Initial_Capsule_1", new Vector3(-7.5f, 1.1f, -7.5f), 3.2f, 100f, 20f, 25f, balancedMat);
+            CreateCapsuleObjectInScene("Initial_Capsule_2", new Vector3(7.5f, 1.1f, 7.5f), 4.8f, 60f, 30f, 20f, fastMat);
+            CreateCapsuleObjectInScene("Initial_Capsule_3", new Vector3(-7.5f, 1.1f, 7.5f), 2.2f, 160f, 15f, 30f, tankMat);
 
             EditorSceneManager.SaveScene(subScene, subScenePath);
             Debug.Log($"[SceneSetupHelper] SubScene saved to {subScenePath}");
@@ -267,13 +282,17 @@ namespace VisualProgramming.Editor
             {
                 bridgeGO.AddComponent<GameHudBridge>();
             }
+            if (bridgeGO.GetComponent<FlowFieldDebugVisualizer>() == null)
+            {
+                bridgeGO.AddComponent<FlowFieldDebugVisualizer>();
+            }
             EditorUtility.SetDirty(bridgeGO);
 
             EditorSceneManager.SaveScene(mainScene, mainScenePath);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            Debug.Log("[SceneSetupHelper] Setup Practical Task 5 (Entity <-> GameObject, Physics & Jobs) successfully completed!");
+            Debug.Log("[SceneSetupHelper] Setup Practical Task 6 (Flow Field & State Machine) successfully completed!");
         }
 
         [MenuItem("Tools/Setup And Validate Practical Task")]
@@ -286,9 +305,9 @@ namespace VisualProgramming.Editor
         [MenuItem("Tools/Validate Practical Task")]
         public static void ValidatePracticalTask()
         {
-            Debug.Log("=== VALIDATING PRACTICAL TASK 5 (ENTITY <-> GAMEOBJECT, PHYSICS & JOBS) ===");
+            Debug.Log("=== VALIDATING PRACTICAL TASK 6 (FLOW FIELD & STATE MACHINE) ===");
 
-            // 1. Проверяем наличие префабов и компонентов физики (Rigidbody + Collider с providesContacts)
+            // 1. Проверяем наличие префабов, компонентов физики и State Machine
             string[] requiredPrefabs = {
                 "Assets/Prefabs/FastCapsulePrefab.prefab",
                 "Assets/Prefabs/BalancedCapsulePrefab.prefab",
@@ -304,14 +323,15 @@ namespace VisualProgramming.Editor
                     return;
                 }
                 var capAuth = pAsset.GetComponent<CapsuleAuthoring>();
+                var smAuth = pAsset.GetComponent<CapsuleStateMachineAuthoring>();
                 var rb = pAsset.GetComponent<Rigidbody>();
                 var col = pAsset.GetComponent<CapsuleCollider>();
-                if (capAuth == null || rb == null || col == null || !col.providesContacts)
+                if (capAuth == null || smAuth == null || rb == null || col == null || !col.providesContacts)
                 {
-                    Debug.LogError($"[Validation] Prefab at {pPath} missing Rigidbody or Collider with providesContacts=true!");
+                    Debug.LogError($"[Validation] Prefab at {pPath} missing CapsuleAuthoring, CapsuleStateMachineAuthoring, Rigidbody or Collider with providesContacts=true!");
                     return;
                 }
-                Debug.Log($"[Validation] Physics Prefab '{pAsset.name}' (Rigidbody=OK, ProvidesContacts={col.providesContacts}): OK");
+                Debug.Log($"[Validation] Prefab '{pAsset.name}' (Physics=OK, StateMachine=OK, ProvidesContacts={col.providesContacts}): OK");
             }
 
             // 2. Проверяем SubScene
@@ -382,6 +402,20 @@ namespace VisualProgramming.Editor
             }
             Debug.Log("[Validation] GameBridgeSingletonsAuthoring in SubScene: OK");
 
+            int obstacleCount = 0;
+            int swampCount = 0;
+            foreach (var col in Object.FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
+            {
+                if (col.gameObject.layer == FlowFieldUtility.ObstacleLayer) obstacleCount++;
+                else if (col.gameObject.layer == FlowFieldUtility.SwampLayer) swampCount++;
+            }
+            if (obstacleCount == 0 || swampCount == 0)
+            {
+                Debug.LogError($"[Validation] SubScene missing obstacles or swamps! Obstacles={obstacleCount}, Swamps={swampCount}");
+                return;
+            }
+            Debug.Log($"[Validation] Flow Field Arena Obstacles={obstacleCount} (Layer {FlowFieldUtility.ObstacleLayer}), Swamps={swampCount} (Layer {FlowFieldUtility.SwampLayer}): OK");
+
             // 3. Проверяем главную сцену
             string mainScenePath = "Assets/Scenes/SampleScene.unity";
             Scene mainScene = EditorSceneManager.OpenScene(mainScenePath, OpenSceneMode.Single);
@@ -395,14 +429,15 @@ namespace VisualProgramming.Editor
 
             var inputBridge = Object.FindFirstObjectByType<TargetInputBridge>();
             var hudBridge = Object.FindFirstObjectByType<GameHudBridge>();
-            if (inputBridge == null || hudBridge == null)
+            var flowVisualizer = Object.FindFirstObjectByType<FlowFieldDebugVisualizer>();
+            if (inputBridge == null || hudBridge == null || flowVisualizer == null)
             {
-                Debug.LogError("[Validation] TargetInputBridge or GameHudBridge missing in SampleScene!");
+                Debug.LogError("[Validation] TargetInputBridge, GameHudBridge or FlowFieldDebugVisualizer missing in SampleScene!");
                 return;
             }
-            Debug.Log("[Validation] GameObject Bridges (TargetInputBridge & GameHudBridge) in SampleScene: OK");
+            Debug.Log("[Validation] GameObject Bridges (TargetInputBridge, GameHudBridge & FlowFieldDebugVisualizer) in SampleScene: OK");
 
-            Debug.Log("=== ALL PRACTICAL TASK 5 CHECKS PASSED SUCCESSFULLY ===");
+            Debug.Log("=== ALL PRACTICAL TASK 6 CHECKS PASSED SUCCESSFULLY ===");
         }
 
         private static GameObject CreateAndSaveCapsulePrefab(
@@ -451,6 +486,8 @@ namespace VisualProgramming.Editor
             auth.DamagePerSecond = damagePerSec;
             auth.AttackRange = attackRange;
 
+            capsule.AddComponent<CapsuleStateMachineAuthoring>();
+
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(capsule, path);
             Object.DestroyImmediate(capsule);
 
@@ -498,7 +535,77 @@ namespace VisualProgramming.Editor
             auth.DamagePerSecond = 12f;
             auth.AttackRange = 3.5f;
 
+            capsule.AddComponent<CapsuleStateMachineAuthoring>();
+
             return capsule;
+        }
+
+        private static void EnsurePhysicsLayers()
+        {
+            Object[] tagManagerAssets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset");
+            if (tagManagerAssets == null || tagManagerAssets.Length == 0)
+            {
+                return;
+            }
+
+            SerializedObject tagManager = new SerializedObject(tagManagerAssets[0]);
+            SerializedProperty layersProp = tagManager.FindProperty("layers");
+            if (layersProp == null)
+            {
+                return;
+            }
+
+            SerializedProperty obstacleProp = layersProp.GetArrayElementAtIndex(FlowFieldUtility.ObstacleLayer);
+            if (obstacleProp != null && obstacleProp.stringValue != "Obstacle")
+            {
+                obstacleProp.stringValue = "Obstacle";
+            }
+
+            SerializedProperty swampProp = layersProp.GetArrayElementAtIndex(FlowFieldUtility.SwampLayer);
+            if (swampProp != null && swampProp.stringValue != "Swamp")
+            {
+                swampProp.stringValue = "Swamp";
+            }
+
+            tagManager.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static GameObject CreateObstacleWall(string name, Vector3 pos, Vector3 scale, Material mat)
+        {
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = name;
+            wall.layer = FlowFieldUtility.ObstacleLayer;
+            wall.transform.position = pos;
+            wall.transform.localScale = scale;
+
+            if (mat != null)
+            {
+                wall.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            }
+
+            return wall;
+        }
+
+        private static GameObject CreateSwampZone(string name, Vector3 pos, Vector3 scale, Material mat)
+        {
+            GameObject swamp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            swamp.name = name;
+            swamp.layer = FlowFieldUtility.SwampLayer;
+            swamp.transform.position = pos;
+            swamp.transform.localScale = scale;
+
+            BoxCollider col = swamp.GetComponent<BoxCollider>();
+            if (col != null)
+            {
+                col.isTrigger = true;
+            }
+
+            if (mat != null)
+            {
+                swamp.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            }
+
+            return swamp;
         }
 
         private static Material CreateOrGetMaterial(string path, Color color)

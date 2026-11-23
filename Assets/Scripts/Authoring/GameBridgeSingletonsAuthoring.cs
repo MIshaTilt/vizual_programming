@@ -29,6 +29,8 @@ namespace VisualProgramming.Capsules
                 {
                     NearestCapsuleDistance = -1f
                 });
+
+                AddComponent(entity, new FlowFieldSingleton());
             }
         }
     }

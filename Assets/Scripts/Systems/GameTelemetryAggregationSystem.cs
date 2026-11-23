@@ -13,6 +13,9 @@ namespace VisualProgramming.Capsules
     public partial struct GameTelemetryAggregationSystem : ISystem
     {
         private EntityQuery _activeCapsulesQuery;
+        private EntityQuery _chaseStateQuery;
+        private EntityQuery _attackStateQuery;
+        private EntityQuery _restStateQuery;
         private NativeList<CapsuleTelemetrySample> _samples;
 
         [BurstCompile]
@@ -26,6 +29,21 @@ namespace VisualProgramming.Capsules
                 .WithDisabled<DeadTag>()
                 .Build();
 
+            _chaseStateQuery = SystemAPI.QueryBuilder()
+                .WithAll<CapsuleChaseState>()
+                .WithDisabled<DeadTag>()
+                .Build();
+
+            _attackStateQuery = SystemAPI.QueryBuilder()
+                .WithAll<CapsuleAttackState>()
+                .WithDisabled<DeadTag>()
+                .Build();
+
+            _restStateQuery = SystemAPI.QueryBuilder()
+                .WithAll<CapsuleRestState>()
+                .WithDisabled<DeadTag>()
+                .Build();
+
             _samples = new NativeList<CapsuleTelemetrySample>(256, Allocator.Persistent);
         }
 
@@ -36,8 +54,15 @@ namespace VisualProgramming.Capsules
             Entity telemetryEntity = SystemAPI.GetSingletonEntity<GameTelemetrySingleton>();
             SystemAPI.TryGetSingletonEntity<WaveSpawnerState>(out Entity spawnerEntity);
             SystemAPI.TryGetSingletonEntity<CapsulesDestroyedStats>(out Entity destroyedEntity);
+            bool hasFlow = SystemAPI.TryGetSingleton<FlowFieldSingleton>(out var flowField);
+            int flowBlockedCells = hasFlow ? flowField.BlockedCellsCount : 0;
+            int flowSwampCells = hasFlow ? flowField.SwampCellsCount : 0;
 
             int capsuleCount = _activeCapsulesQuery.CalculateEntityCount();
+            int chaseCount = _chaseStateQuery.CalculateEntityCount();
+            int attackCount = _attackStateQuery.CalculateEntityCount();
+            int restCount = _restStateQuery.CalculateEntityCount();
+
             if (_samples.Capacity < capsuleCount + 16)
             {
                 state.Dependency.Complete();
@@ -62,6 +87,11 @@ namespace VisualProgramming.Capsules
                 TelemetryEntity = telemetryEntity,
                 SpawnerEntity = spawnerEntity,
                 DestroyedEntity = destroyedEntity,
+                ChaseCount = chaseCount,
+                AttackCount = attackCount,
+                RestCount = restCount,
+                FlowBlockedCells = flowBlockedCells,
+                FlowSwampCells = flowSwampCells,
                 HealthLookup = SystemAPI.GetComponentLookup<HealthData>(true),
                 SpawnerLookup = SystemAPI.GetComponentLookup<WaveSpawnerState>(true),
                 DestroyedLookup = SystemAPI.GetComponentLookup<CapsulesDestroyedStats>(true),
@@ -119,6 +149,12 @@ namespace VisualProgramming.Capsules
         public Entity SpawnerEntity;
         public Entity DestroyedEntity;
 
+        public int ChaseCount;
+        public int AttackCount;
+        public int RestCount;
+        public int FlowBlockedCells;
+        public int FlowSwampCells;
+
         [ReadOnly] public ComponentLookup<HealthData> HealthLookup;
         [ReadOnly] public ComponentLookup<WaveSpawnerState> SpawnerLookup;
         [ReadOnly] public ComponentLookup<CapsulesDestroyedStats> DestroyedLookup;
@@ -175,6 +211,11 @@ namespace VisualProgramming.Capsules
                 telemetry.ValueRW.DestroyedCapsulesCount = destroyedCount;
                 telemetry.ValueRW.CurrentWaveIndex = waveIndex;
                 telemetry.ValueRW.AllWavesSpawned = allWavesSpawned;
+                telemetry.ValueRW.ChaseStateCount = ChaseCount;
+                telemetry.ValueRW.AttackStateCount = AttackCount;
+                telemetry.ValueRW.RestStateCount = RestCount;
+                telemetry.ValueRW.FlowFieldBlockedCells = FlowBlockedCells;
+                telemetry.ValueRW.FlowFieldSwampCells = FlowSwampCells;
             }
 
             Samples.Clear();

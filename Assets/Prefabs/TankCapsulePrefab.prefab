@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 6205401544283128244}
   - component: {fileID: 3594426593633154291}
   - component: {fileID: 2406390809321615297}
+  - component: {fileID: 3368800176186405548}
   m_Layer: 0
   m_Name: TankCapsulePrefab
   m_TagString: Untagged
@@ -163,3 +164,15 @@ MonoBehaviour:
   HealthRegeneratedPerUpdate: 10
   DamagePerSecond: 18
   AttackRange: 4
+--- !u!114 &3368800176186405548
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 40344213282120501}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2147248182a5f2a4c8cbdc78dc807c3c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VisualProgramming.Capsules.CapsuleStateMachineAuthoring

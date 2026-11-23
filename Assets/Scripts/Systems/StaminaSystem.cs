@@ -16,6 +16,7 @@ namespace VisualProgramming.Capsules
             _staminaQuery = SystemAPI.QueryBuilder()
                 .WithAllRW<StaminaData>()
                 .WithAll<ExhaustedTag>()
+                .WithNone<CapsuleRestState>()
                 .WithDisabled<DeadTag>()
                 .Build();
 

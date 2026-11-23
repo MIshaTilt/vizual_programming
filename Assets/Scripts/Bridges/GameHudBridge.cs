@@ -144,7 +144,7 @@ namespace VisualProgramming.Capsules
         {
             EnsureGuiStyles();
 
-            GUILayout.BeginArea(new Rect(14, 14, 420, 290), _boxStyle);
+            GUILayout.BeginArea(new Rect(14, 14, 430, 340), _boxStyle);
 
 
             // Сценарий 1: Управление целью из GameObject
@@ -172,6 +172,8 @@ namespace VisualProgramming.Capsules
                 GUILayout.Label($"Активных капсул: {_latestTelemetry.ActiveCapsulesCount} | Уничтожено: {_latestTelemetry.DestroyedCapsulesCount}", _labelStyle);
                 GUILayout.Label($"Ближайшая капсула: {nearestText}", _labelStyle);
                 GUILayout.Label($"Волна: {waveText}", _labelStyle);
+                GUILayout.Label($"Flow Field (32x32): стен={_latestTelemetry.FlowFieldBlockedCells} кл. | болото={_latestTelemetry.FlowFieldSwampCells} кл.", _labelStyle);
+                GUILayout.Label($"State Machine: Chase={_latestTelemetry.ChaseStateCount} | Attack={_latestTelemetry.AttackStateCount} | Rest={_latestTelemetry.RestStateCount}", _labelStyle);
             }
             else
             {

@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 8552637585557367210}
   - component: {fileID: 4197546076842207105}
   - component: {fileID: 6580219043988298559}
+  - component: {fileID: 877149390627573684}
   m_Layer: 0
   m_Name: FastCapsulePrefab
   m_TagString: Untagged
@@ -163,3 +164,15 @@ MonoBehaviour:
   HealthRegeneratedPerUpdate: 4
   DamagePerSecond: 12
   AttackRange: 3.5
+--- !u!114 &877149390627573684
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6031965449110437576}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2147248182a5f2a4c8cbdc78dc807c3c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VisualProgramming.Capsules.CapsuleStateMachineAuthoring

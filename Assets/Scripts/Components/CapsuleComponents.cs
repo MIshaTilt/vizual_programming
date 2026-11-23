@@ -173,6 +173,11 @@ namespace VisualProgramming.Capsules
         public int DestroyedCapsulesCount;
         public int CurrentWaveIndex;
         public bool AllWavesSpawned;
+        public int ChaseStateCount;
+        public int AttackStateCount;
+        public int RestStateCount;
+        public int FlowFieldBlockedCells;
+        public int FlowFieldSwampCells;
     }
 
     /// <summary>
@@ -182,5 +187,65 @@ namespace VisualProgramming.Capsules
     {
         public float DistanceSq;
         public float Health;
+    }
+
+    // ==========================================
+    // КОМПОНЕНТЫ ПОИСКА ПУТИ (FLOW FIELD) И STATE MACHINE (Задание 6)
+    // ==========================================
+
+    /// <summary>
+    /// Общий маркерный интерфейс для компонентов-тегов состояний State Machine (слайд 6 методички 6).
+    /// </summary>
+    public interface IStateTag
+    {
+    }
+
+    /// <summary>
+    /// Состояние преследования цели по Flow Field.
+    /// </summary>
+    public struct CapsuleChaseState : IComponentData, IEnableableComponent, IStateTag
+    {
+    }
+
+    /// <summary>
+    /// Состояние сближения и атаки по цели в радиусе поражения.
+    /// </summary>
+    public struct CapsuleAttackState : IComponentData, IEnableableComponent, IStateTag
+    {
+    }
+
+    /// <summary>
+    /// Состояние отдыха и восстановления выносливости после истощения.
+    /// </summary>
+    public struct CapsuleRestState : IComponentData, IEnableableComponent, IStateTag
+    {
+    }
+
+    /// <summary>
+    /// Синглтон навигационной сетки и поля направлений Flow Field (управляется системой FlowFieldPathfindingSystem).
+    /// </summary>
+    [ChunkSerializable]
+    public struct FlowFieldSingleton : IComponentData
+    {
+        public int GridWidth;
+        public int GridHeight;
+        public float CellSize;
+        public float2 GridOrigin;
+        public int TargetCellIndex;
+        public int BlockedCellsCount;
+        public int SwampCellsCount;
+        public bool IsReady;
+        public NativeArray<float2> FlowDirections;
+        public NativeArray<byte> WalkableCells;
+        public NativeArray<byte> BaseCosts;
+    }
+
+    /// <summary>
+    /// Элемент приоритетной очереди для алгоритма Дейкстры при построении Flow Field.
+    /// </summary>
+    public struct FlowQueueNode
+    {
+        public int CellIndex;
+        public int Cost;
     }
 }

@@ -47,11 +47,13 @@ namespace VisualProgramming.Capsules
             }
 
             ComponentLookup<LocalTransform> transformLookup = SystemAPI.GetComponentLookup<LocalTransform>(true);
+            ComponentLookup<CapsuleAttackState> attackStateLookup = SystemAPI.GetComponentLookup<CapsuleAttackState>(true);
 
             var job = new CombatAttackQueryJob
             {
                 Damages = holder.Damages.AsParallelWriter(),
                 TransformLookup = transformLookup,
+                AttackStateLookup = attackStateLookup,
                 DeltaTime = SystemAPI.Time.DeltaTime
             };
 
@@ -78,6 +80,9 @@ namespace VisualProgramming.Capsules
         [ReadOnly]
         public ComponentLookup<LocalTransform> TransformLookup;
 
+        [ReadOnly]
+        public ComponentLookup<CapsuleAttackState> AttackStateLookup;
+
         public float DeltaTime;
 
         [BurstCompile]
@@ -94,7 +99,8 @@ namespace VisualProgramming.Capsules
 
             float distance = math.distance(myPos, targetPos);
 
-            if (distance <= attacker.AttackRange)
+            bool canAttack = !AttackStateLookup.HasComponent(entity) || AttackStateLookup.IsComponentEnabled(entity);
+            if (canAttack && distance <= attacker.AttackRange)
             {
                 Damages.AddNoResize(new DamageEvent
                 {

@@ -99,7 +99,7 @@ namespace VisualProgramming.Capsules
                     Entity spawned = ecb.Instantiate(prefabToSpawn);
 
                     float angle = randomHolder.rng.NextFloat(0f, math.PI * 2f);
-                    float distance = randomHolder.rng.NextFloat(9f, 13f);
+                    float distance = randomHolder.rng.NextFloat(10.5f, 14.0f);
                     float3 spawnPosition = new float3(
                         math.cos(angle) * distance,
                         1f,
