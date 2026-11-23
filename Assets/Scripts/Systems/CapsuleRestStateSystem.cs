@@ -4,10 +4,6 @@ using Unity.Entities;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Система состояния отдыха (CapsuleRestState) в ECS State Machine (слайды 6–8 методички 6).
-    /// Восстанавливает выносливость остановленной капсулы и возвращает её в состояние Chase при полном заряде.
-    /// </summary>
     [UpdateAfter(typeof(CapsuleAttackStateSystem))]
     [UpdateBefore(typeof(MovementSystem))]
     [BurstCompile]

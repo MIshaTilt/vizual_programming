@@ -6,11 +6,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Система состояния атаки (CapsuleAttackState) в ECS State Machine (слайды 6–8 методички 6).
-    /// Поддерживает бой на близкой дистанции и переключает состояние обратно на Chase
-    /// при отдалении цели (с гистерезисом +0.75м) либо на Rest при окончании выносливости.
-    /// </summary>
     [UpdateAfter(typeof(CapsuleChaseStateSystem))]
     [UpdateBefore(typeof(CapsuleRestStateSystem))]
     [BurstCompile]

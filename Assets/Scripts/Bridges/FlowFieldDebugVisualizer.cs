@@ -4,9 +4,6 @@ using Unity.Mathematics;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Визуализатор навигационной сетки Flow Field и векторов направлений в окне Scene View (через Gizmos).
-    /// </summary>
     public class FlowFieldDebugVisualizer : MonoBehaviour
     {
         [SerializeField] private bool _drawFlowArrows = true;

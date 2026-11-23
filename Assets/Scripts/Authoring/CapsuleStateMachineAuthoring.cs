@@ -3,10 +3,6 @@ using Unity.Entities;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Авторинг-компонент State Machine капсулы (слайд 6 методички 6).
-    /// Добавляет взаимоисключающие enableable-компоненты состояний и активирует начальное состояние Chase.
-    /// </summary>
     [DisallowMultipleComponent]
     public class CapsuleStateMachineAuthoring : MonoBehaviour
     {

@@ -8,13 +8,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Параллельная система перемещения капсул (задания 3, 4 и 6).
-    /// Интегрирована с Flow Field и 3-состоянием State Machine:
-    /// - В состоянии Chase капсула движется по вектору Flow Field и замедляется на клетках болота.
-    /// - В состоянии Attack капсула сближается напрямую к цели.
-    /// - В состоянии Rest горизонтальное движение полностью останавливается на время отдыха.
-    /// </summary>
     [UpdateAfter(typeof(CapsuleRestStateSystem))]
     [UpdateBefore(typeof(StaminaSystem))]
     [BurstCompile]
@@ -163,7 +156,6 @@ namespace VisualProgramming.Capsules
         [BurstCompile]
         public void Execute(ref PhysicsMass physicsMass, ref LocalTransform transform, in MoveData move)
         {
-            // Ограничение наклона капсулы по осям X и Z (слайд 2 методички 4)
             physicsMass.InverseInertia = new float3(0f, physicsMass.InverseInertia.y, 0f);
 
             float3 currentPos = transform.Position;
@@ -198,9 +190,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Физическое преследование по Flow Field с учетом стоимости поверхности (болото замедляет движение).
-    /// </summary>
     [BurstCompile]
     public partial struct PhysicsChaseMovementJob : IJobEntity
     {
@@ -266,9 +255,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Прямое сближение к цели в состоянии атаки CapsuleAttackState.
-    /// </summary>
     [BurstCompile]
     public partial struct PhysicsAttackMovementJob : IJobEntity
     {
@@ -297,9 +283,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Остановка движения при активном состоянии отдыха CapsuleRestState.
-    /// </summary>
     [BurstCompile]
     public partial struct PhysicsRestStopJob : IJobEntity
     {
@@ -311,9 +294,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Резервная джоба движения для сущностей без PhysicsVelocity и State Machine.
-    /// </summary>
     [BurstCompile]
     public partial struct MovementJob : IJobEntity
     {

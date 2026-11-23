@@ -6,11 +6,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Система состояния преследования (CapsuleChaseState) в ECS State Machine (слайды 6–8 методички 6).
-    /// Расходует выносливость во время преследования и переключает состояние на Rest (при истощении)
-    /// либо на Attack (при входе в радиус атаки цели).
-    /// </summary>
     [UpdateAfter(typeof(FlowFieldPathfindingSystem))]
     [UpdateBefore(typeof(CapsuleAttackStateSystem))]
     [BurstCompile]

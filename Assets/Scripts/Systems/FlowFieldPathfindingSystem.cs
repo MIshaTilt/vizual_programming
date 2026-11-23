@@ -9,9 +9,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Вспомогательные методы индексации сетки и выборки векторов Flow Field (инлайнятся внутрь Burst-джоб).
-    /// </summary>
     public static class FlowFieldUtility
     {
         public const int ObstacleLayer = 6;
@@ -56,7 +53,6 @@ namespace VisualProgramming.Capsules
 
         public static int GetReverseDirection(int directionIndex)
         {
-            // Пары направлений (0,1), (2,3), (4,5), (6,7) противоположны по знаку
             return directionIndex ^ 1;
         }
 
@@ -80,11 +76,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Система навигации Flow Field (алгоритм Дейкстры по навигационной сетке).
-    /// Строит единое поле направлений для всех капсул на основе CollisionWorld.CheckBox (препятствия и болото)
-    /// и CollisionWorld.BoxCast (проверка переходов между соседними клетками).
-    /// </summary>
     [UpdateAfter(typeof(TargetPatrolSystem))]
     [UpdateBefore(typeof(CapsuleChaseStateSystem))]
     [BurstCompile]
@@ -140,13 +131,11 @@ namespace VisualProgramming.Capsules
             flowSingleton.WalkableCells = _walkable;
             flowSingleton.BaseCosts = _baseCost;
 
-            // Дожидаемся стриминга статических коллайдеров стен и арены из SubScene
             if (physicsWorld.PhysicsWorld.NumStaticBodies <= 0)
             {
                 return;
             }
 
-            // 1. Первичное сканирование геометрии арены через CheckBox + BoxCast (слайд 1 методички 6)
             if (!_gridScanned)
             {
                 var scanJob = new ScanNavigationGridJob
@@ -174,7 +163,6 @@ namespace VisualProgramming.Capsules
                 flowSingleton.IsReady = true;
             }
 
-            // 2. Расчет Flow Field с приоритетной очередью при смене клетки цели (слайды 2–3 методички 6)
             var flowJob = new ComputeFlowFieldJob
             {
                 TargetEntity = targetEntity,
@@ -208,9 +196,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Сканирование сетки препятствий и поверхностей через CollisionWorld.CheckBox и CollisionWorld.BoxCast (слайд 1).
-    /// </summary>
     [BurstCompile]
     public struct ScanNavigationGridJob : IJob
     {
@@ -246,7 +231,6 @@ namespace VisualProgramming.Capsules
             int blockedCount = 0;
             int swampCount = 0;
 
-            // Проход 1: проверка проходимости каждой клетки и выявление «неудобных» поверхностей (болота)
             for (int y = 0; y < GridHeight; y++)
             {
                 for (int x = 0; x < GridWidth; x++)
@@ -295,7 +279,6 @@ namespace VisualProgramming.Capsules
                 }
             }
 
-            // Проход 2: проверка переходов к 8 соседям через CollisionWorld.BoxCast (слайд 1)
             for (int y = 0; y < GridHeight; y++)
             {
                 for (int x = 0; x < GridWidth; x++)
@@ -326,7 +309,6 @@ namespace VisualProgramming.Capsules
                             continue;
                         }
 
-                        // Не срезаем углы стен по диагонали, если одна из смежных ортогональных клеток непроходима
                         if (d >= 4)
                         {
                             int cardA = y * GridWidth + (x + offset.x);
@@ -365,10 +347,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Построение поля направлений Flow Field алгоритмом Дейкстры с двоичной min-кучей (слайды 2–3).
-    /// Пересчитывается только тогда, когда цель перешла в другую клетку сетки.
-    /// </summary>
     [BurstCompile]
     public struct ComputeFlowFieldJob : IJob
     {
@@ -399,7 +377,6 @@ namespace VisualProgramming.Capsules
             int2 targetCell = FlowFieldUtility.WorldToCell(targetTransform.Position, GridOrigin, CellSize, GridWidth, GridHeight);
             int targetIdx = FlowFieldUtility.CellToIndex(targetCell, GridWidth);
 
-            // Если цель внутри непроходимой клетки, подбираем ближайшую проходимую клетку вокруг неё
             if (WalkableCells[targetIdx] == 0)
             {
                 int fallbackIdx = FindNearestWalkableCell(targetCell);
@@ -467,7 +444,6 @@ namespace VisualProgramming.Capsules
                         continue;
                     }
 
-                    // Прямой переход стоит 10, диагональный — 14, на болоте цена умножается на 2 (слайд 2)
                     int stepCost = (d < 4 ? 10 : 14) * BaseCosts[nIdx];
                     int newCost = current.Cost + stepCost;
 
