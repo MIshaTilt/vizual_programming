@@ -3,11 +3,6 @@ using Unity.Entities;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Мост отображения телеметрии и реакции на редкие события из мира Entity (сценарии 2 и 3 задания 5).
-    /// Считывает только один предварительно агрегированный синглтон GameTelemetrySingleton в Update()
-    /// и подписывается на статические события GameEventsBridge для обновления UI и света на сцене.
-    /// </summary>
     public class GameHudBridge : MonoBehaviour
     {
         [SerializeField] private TargetInputBridge _inputBridge;
@@ -63,7 +58,7 @@ namespace VisualProgramming.Capsules
 
             if (_sceneLight != null)
             {
-                _sceneLight.color = new Color(1.0f, 0.92f, 0.72f);
+                _sceneLight.color = new Color(1.0f, 0.65f, 0.15f);
             }
         }
 
@@ -74,7 +69,7 @@ namespace VisualProgramming.Capsules
 
             if (_sceneLight != null)
             {
-                _sceneLight.color = new Color(0.75f, 1.0f, 0.92f);
+                _sceneLight.color = new Color(0.2f, 1.0f, 0.55f);
             }
         }
 
@@ -149,9 +144,8 @@ namespace VisualProgramming.Capsules
         {
             EnsureGuiStyles();
 
-            GUILayout.BeginArea(new Rect(14, 14, 390, 270), _boxStyle);
+            GUILayout.BeginArea(new Rect(14, 14, 420, 290), _boxStyle);
 
-            GUILayout.Label("DOTS <-> GameObject Bridges (Задание 5)", _headerStyle);
 
             // Сценарий 1: Управление целью из GameObject
             bool manualMode = _inputBridge != null && _inputBridge.IsManualControlActive;

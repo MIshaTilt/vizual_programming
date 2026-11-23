@@ -4,11 +4,6 @@ using Unity.Mathematics;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Мост ввода из мира GameObject в мир Entity (сценарий 1 задания 5, слайд 2 методички 5).
-    /// Считывает нажатия клавиш на управляемом MonoBehaviour, упаковывает их в неуправляемую структуру
-    /// TargetInputData и записывает в ECS-синглтон через EntityManager.SetComponentData.
-    /// </summary>
     public class TargetInputBridge : MonoBehaviour
     {
         public bool IsManualControlActive { get; private set; }

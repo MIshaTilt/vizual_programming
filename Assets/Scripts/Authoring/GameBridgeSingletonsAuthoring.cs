@@ -4,9 +4,6 @@ using Unity.Mathematics;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Авторинг-компонент, запекающий синглтоны для обмена данными между миром GameObject и миром Entity.
-    /// </summary>
     [DisallowMultipleComponent]
     public class GameBridgeSingletonsAuthoring : MonoBehaviour
     {

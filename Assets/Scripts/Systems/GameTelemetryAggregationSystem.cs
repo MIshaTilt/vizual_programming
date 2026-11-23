@@ -8,11 +8,6 @@ using Unity.Transforms;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Система предварительной агрегации телеметрии в мире Entity через Burst и Jobs (сценарий 2 задания 5).
-    /// Считает статистику по всем активным капсулам и ближайшую к цели капсулу в параллельном IJobEntity,
-    /// сводит результат в IJob и записывает в один синглтон GameTelemetrySingleton для быстрого чтения из UI.
-    /// </summary>
     [UpdateAfter(typeof(CapsuleCatchAndDestroySystem))]
     [BurstCompile]
     public partial struct GameTelemetryAggregationSystem : ISystem
@@ -86,9 +81,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Параллельная джоба сбора расстояния до цели и здоровья каждой активной капсулы.
-    /// </summary>
     [BurstCompile]
     public partial struct CollectCapsuleTelemetryJob : IJobEntity
     {
@@ -116,9 +108,6 @@ namespace VisualProgramming.Capsules
         }
     }
 
-    /// <summary>
-    /// Последовательная джоба агрегации собранных выборок в один синглтон GameTelemetrySingleton.
-    /// </summary>
     [BurstCompile]
     public struct ReduceTelemetryJob : IJob
     {

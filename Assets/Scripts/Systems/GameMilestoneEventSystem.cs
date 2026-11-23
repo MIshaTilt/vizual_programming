@@ -2,12 +2,6 @@ using Unity.Entities;
 
 namespace VisualProgramming.Capsules
 {
-    /// <summary>
-    /// Система отслеживания редких игровых вех и вызова управляемого делегата в мир GameObject
-    /// (сценарий 3 задания 5, слайд 3 методички 5).
-    /// Намеренно работает без [BurstCompile], так как вызывает managed-событие крайне редко
-    /// (1 раз при достижении порога и 1 раз при победе, после чего отключает себя).
-    /// </summary>
     [UpdateAfter(typeof(GameTelemetryAggregationSystem))]
     public partial struct GameMilestoneEventSystem : ISystem
     {
@@ -23,6 +17,7 @@ namespace VisualProgramming.Capsules
 
         public void OnUpdate(ref SystemState state)
         {
+            state.Dependency.Complete();
             var telemetry = SystemAPI.GetSingleton<GameTelemetrySingleton>();
 
             if (!_firstMilestoneFired && telemetry.DestroyedCapsulesCount >= 5)
