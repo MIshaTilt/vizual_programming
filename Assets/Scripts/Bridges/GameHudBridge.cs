@@ -53,7 +53,7 @@ namespace VisualProgramming.Capsules
 
         private void HandleCapsulesMilestone(int destroyedCount)
         {
-            _milestoneBanner = $"ДОСТИЖЕНИЕ: Уничтожено 5+ капсул ({destroyedCount})!";
+            _milestoneBanner = $"ДОСТИЖЕНИЕ: Уничтожено 5+ капсул!";
             Debug.Log($"[GameHudBridge] Milestone unlocked: destroyedCount={destroyedCount}");
 
             if (_sceneLight != null)
