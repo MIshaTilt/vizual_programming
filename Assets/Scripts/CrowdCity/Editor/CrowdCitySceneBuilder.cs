@@ -262,6 +262,9 @@ namespace CrowdCity.Editor
             GameObject configGO = new GameObject("CrowdGameConfig");
             var configAuth = configGO.AddComponent<CrowdGameConfigAuthoring>();
             configAuth.CitizenPrefab = citizenPrefab;
+            configAuth.CitizenPrefabCP = AssetDatabase.LoadAssetAtPath<GameObject>(CrowdCityAssetSetup.PrefabCPPath);
+            configAuth.CitizenPrefabSI = AssetDatabase.LoadAssetAtPath<GameObject>(CrowdCityAssetSetup.PrefabSIPath);
+            configAuth.CitizenPrefabBurberry = AssetDatabase.LoadAssetAtPath<GameObject>(CrowdCityAssetSetup.PrefabBurberryPath);
             configAuth.InitialNeutralCount = 1080;
             configAuth.InitialTeamSize = 15;
             configAuth.AITeamCount = 7;
@@ -270,6 +273,7 @@ namespace CrowdCity.Editor
             configAuth.NeutralCaptureRadius = 2.6f;
             configAuth.EnemyCaptureRadius = 2.0f;
             configAuth.SeparationRadius = 0.92f;
+            configAuth.FormationSpacing = 0.56f;
             configAuth.BaseMoveSpeed = 9.0f;
             configAuth.NeutralWalkSpeed = 2.1f;
             configAuth.ObstacleRects = obstacles;
@@ -411,6 +415,8 @@ namespace CrowdCity.Editor
             audioBridge.VictoryClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_victory.wav");
             audioBridge.DefeatClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_defeat.wav");
             audioBridge.AmbienceClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_ambience.wav");
+            audioBridge.FightClip = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/Audio/sfx_fight.wav");
+            managerGO.AddComponent<CrowdFightFxBridge>();
 
             // EventSystem (InputSystemUIInputModule)
             GameObject esGO = new GameObject("EventSystem");
@@ -566,28 +572,79 @@ namespace CrowdCity.Editor
                 });
             }
 
-            // 2. Start Panel
+            // 2. Start Panel with Club Selector
             GameObject startPanel = CreatePanel("StartPanel", canvasGO.transform, new Color(0.05f, 0.08f, 0.14f, 0.78f));
             hud.StartPanel = startPanel;
 
             GameObject startCard = CreateRoundedBox("StartCard", startPanel.transform, new Color(0.11f, 0.14f, 0.21f, 0.96f));
-            startCard.GetComponent<RectTransform>().sizeDelta = new Vector2(680, 420);
+            startCard.GetComponent<RectTransform>().sizeDelta = new Vector2(820, 580);
 
-            Text title = CreateText("Title", startCard.transform, "CROWD CITY", 64, FontStyle.Bold, new Color(0.28f, 0.72f, 1f), TextAnchor.MiddleCenter, uiFont);
-            title.rectTransform.anchoredPosition = new Vector2(0, 115);
-            title.rectTransform.sizeDelta = new Vector2(620, 90);
+            Text title = CreateText("Title", startCard.transform, "ОКОЛОФУТБОЛА", 54, FontStyle.Bold, new Color(0.28f, 0.72f, 1f), TextAnchor.MiddleCenter, uiFont);
+            title.rectTransform.anchoredPosition = new Vector2(0, 222);
+            title.rectTransform.sizeDelta = new Vector2(680, 80);
 
             Text desc = CreateText("Desc", startCard.transform,
-                "Собирай прохожих и поглощай меньшие толпы!\nУправление: WASD / Стрелки или зажатая ЛКМ",
-                24, FontStyle.Normal, new Color(0.88f, 0.91f, 0.96f), TextAnchor.MiddleCenter, uiFont);
-            desc.rectTransform.anchoredPosition = new Vector2(0, 15);
-            desc.rectTransform.sizeDelta = new Vector2(600, 90);
+                "Собирай прохожих и побеждай вражеские фирмы в стычках!\nУправление: WASD / Стрелки или зажатая ЛКМ",
+                22, FontStyle.Normal, new Color(0.88f, 0.91f, 0.96f), TextAnchor.MiddleCenter, uiFont);
+            desc.rectTransform.anchoredPosition = new Vector2(0, 152);
+            desc.rectTransform.sizeDelta = new Vector2(720, 68);
 
-            Button playBtn = CreateButton("PlayButton", startCard.transform, "ИГРАТЬ", new Color(0.14f, 0.56f, 1f), uiFont);
+            Text clubPrompt = CreateText("ClubPrompt", startCard.transform, "ВЫБЕРИ СВОЙ КЛУБ:", 20, FontStyle.Bold, new Color(0.76f, 0.84f, 0.95f), TextAnchor.MiddleCenter, uiFont);
+            clubPrompt.rectTransform.anchoredPosition = new Vector2(0, 96);
+            clubPrompt.rectTransform.sizeDelta = new Vector2(460, 32);
+
+            for (int i = 0; i < 8; i++)
+            {
+                byte clubId = (byte)(i + 1);
+                int col = i % 4;
+                int row = i / 4;
+                float x = -285f + col * 190f;
+                float y = 36f - row * 72f;
+
+                Button cBtn = CreateButton($"ClubBtn_{clubId}", startCard.transform, string.Empty, new Color(0.15f, 0.19f, 0.27f, 0.92f), uiFont);
+                RectTransform cRect = cBtn.GetComponent<RectTransform>();
+                cRect.anchoredPosition = new Vector2(x, y);
+                cRect.sizeDelta = new Vector2(176f, 58f);
+
+                // Replace auto label text or reuse it
+                Text existingLbl = cBtn.GetComponentInChildren<Text>();
+                if (existingLbl != null)
+                {
+                    existingLbl.text = CrowdHudController.ClubNames[clubId];
+                    existingLbl.fontSize = 19;
+                    existingLbl.fontStyle = FontStyle.Normal;
+                    existingLbl.rectTransform.offsetMin = new Vector2(16f, 0f);
+                    existingLbl.rectTransform.offsetMax = new Vector2(-6f, 0f);
+                }
+
+                GameObject swGO = CreateRoundedBox("Swatch", cBtn.transform, CrowdHudController.ClubColors[clubId]);
+                RectTransform swRt = swGO.GetComponent<RectTransform>();
+                swRt.anchorMin = new Vector2(0f, 0f);
+                swRt.anchorMax = new Vector2(0f, 1f);
+                swRt.pivot = new Vector2(0f, 0.5f);
+                swRt.anchoredPosition = Vector2.zero;
+                swRt.sizeDelta = new Vector2(12f, 0f);
+
+                hud.ClubButtons.Add(new CrowdHudController.ClubOptionButton
+                {
+                    ClubId = clubId,
+                    Button = cBtn,
+                    Background = cBtn.GetComponent<Image>(),
+                    Swatch = swGO.GetComponent<Image>(),
+                    Label = existingLbl
+                });
+            }
+
+            hud.SelectedClubHintText = CreateText("SelectedClubHint", startCard.transform, "Выбранный клуб: Динамо", 21, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, uiFont);
+            hud.SelectedClubHintText.rectTransform.anchoredPosition = new Vector2(0, -118);
+            hud.SelectedClubHintText.rectTransform.sizeDelta = new Vector2(600, 36);
+
+            Button playBtn = CreateButton("PlayButton", startCard.transform, "ИГРАТЬ", CrowdHudController.ClubColors[1], uiFont);
             RectTransform playRect = playBtn.GetComponent<RectTransform>();
-            playRect.anchoredPosition = new Vector2(0, -110);
-            playRect.sizeDelta = new Vector2(300, 76);
+            playRect.anchoredPosition = new Vector2(0, -198);
+            playRect.sizeDelta = new Vector2(300, 70);
             hud.PlayButton = playBtn;
+            hud.PlayButtonBackground = playBtn.GetComponent<Image>();
 
             // 3. End Panel
             GameObject endPanel = CreatePanel("EndPanel", canvasGO.transform, new Color(0.05f, 0.08f, 0.14f, 0.82f));
@@ -595,29 +652,37 @@ namespace CrowdCity.Editor
             endPanel.SetActive(false);
 
             GameObject endCard = CreateRoundedBox("EndCard", endPanel.transform, new Color(0.11f, 0.14f, 0.21f, 0.96f));
-            endCard.GetComponent<RectTransform>().sizeDelta = new Vector2(640, 450);
+            endCard.GetComponent<RectTransform>().sizeDelta = new Vector2(640, 500);
 
             hud.EndTitleText = CreateText("EndTitle", endCard.transform, "ПОБЕДА!", 58, FontStyle.Bold, new Color(0.25f, 0.92f, 0.48f), TextAnchor.MiddleCenter, uiFont);
-            hud.EndTitleText.rectTransform.anchoredPosition = new Vector2(0, 140);
+            hud.EndTitleText.rectTransform.anchoredPosition = new Vector2(0, 160);
             hud.EndTitleText.rectTransform.sizeDelta = new Vector2(560, 80);
 
-            hud.EndRankText = CreateText("EndRank", endCard.transform, "Место: #1 из 8", 28, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, uiFont);
-            hud.EndRankText.rectTransform.anchoredPosition = new Vector2(0, 55);
-            hud.EndRankText.rectTransform.sizeDelta = new Vector2(560, 46);
+            hud.EndRankText = CreateText("EndRank", endCard.transform, "Динамо — Место #1 из 8", 27, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, uiFont);
+            hud.EndRankText.rectTransform.anchoredPosition = new Vector2(0, 75);
+            hud.EndRankText.rectTransform.sizeDelta = new Vector2(580, 46);
 
-            hud.EndScoreText = CreateText("EndScore", endCard.transform, "Итоговая толпа: 150", 24, FontStyle.Normal, new Color(0.86f, 0.90f, 0.96f), TextAnchor.MiddleCenter, uiFont);
-            hud.EndScoreText.rectTransform.anchoredPosition = new Vector2(0, 5);
+            hud.EndScoreText = CreateText("EndScore", endCard.transform, "Итоговая фирма: 150", 24, FontStyle.Normal, new Color(0.86f, 0.90f, 0.96f), TextAnchor.MiddleCenter, uiFont);
+            hud.EndScoreText.rectTransform.anchoredPosition = new Vector2(0, 22);
             hud.EndScoreText.rectTransform.sizeDelta = new Vector2(560, 44);
 
-            hud.EndAbsorbedText = CreateText("EndAbsorbed", endCard.transform, "Поглощено за матч: 135", 24, FontStyle.Normal, new Color(0.86f, 0.90f, 0.96f), TextAnchor.MiddleCenter, uiFont);
-            hud.EndAbsorbedText.rectTransform.anchoredPosition = new Vector2(0, -40);
+            hud.EndAbsorbedText = CreateText("EndAbsorbed", endCard.transform, "Переманено в стычках: 135", 24, FontStyle.Normal, new Color(0.86f, 0.90f, 0.96f), TextAnchor.MiddleCenter, uiFont);
+            hud.EndAbsorbedText.rectTransform.anchoredPosition = new Vector2(0, -24);
             hud.EndAbsorbedText.rectTransform.sizeDelta = new Vector2(560, 44);
 
             Button restartBtn = CreateButton("RestartButton", endCard.transform, "ИГРАТЬ СНОВА", new Color(0.16f, 0.72f, 0.42f), uiFont);
             RectTransform restRect = restartBtn.GetComponent<RectTransform>();
-            restRect.anchoredPosition = new Vector2(0, -135);
-            restRect.sizeDelta = new Vector2(320, 74);
+            restRect.anchoredPosition = new Vector2(0, -112);
+            restRect.sizeDelta = new Vector2(320, 66);
             hud.RestartButton = restartBtn;
+
+            Button changeClubBtn = CreateButton("ChangeClubButton", endCard.transform, "ВЫБРАТЬ КЛУБ", new Color(0.24f, 0.30f, 0.42f), uiFont);
+            RectTransform chRect = changeClubBtn.GetComponent<RectTransform>();
+            chRect.anchoredPosition = new Vector2(0, -190);
+            chRect.sizeDelta = new Vector2(320, 54);
+            Text chLbl = changeClubBtn.GetComponentInChildren<Text>();
+            if (chLbl != null) chLbl.fontSize = 23;
+            hud.ChangeClubButton = changeClubBtn;
         }
 
         private static GameObject CreatePanel(string name, Transform parent, Color color)

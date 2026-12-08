@@ -42,6 +42,34 @@ namespace CrowdCity
                 SystemAPI.SetComponent(singletonEntity, matchState);
             }
 
+            // Handle live club selection preview while in menu (no full respawn needed)
+            if (matchState.InitialSpawnDone == 1 && matchState.RestartRequested == 0 && matchState.ClubApplyRequested == 1)
+            {
+                matchState.ClubApplyRequested = 0;
+                SystemAPI.SetComponent(singletonEntity, matchState);
+
+                state.Dependency.Complete();
+                var liveTeams = SystemAPI.GetBuffer<TeamStateElement>(singletonEntity);
+                AssignClubColorsAndIds(ref liveTeams, matchState.SelectedPlayerClubId);
+
+                if (!_citizensQuery.IsEmptyIgnoreFilter)
+                {
+                    var liveCitizens = _citizensQuery.ToEntityArray(Allocator.Temp);
+                    var citLookup = SystemAPI.GetComponentLookup<CitizenData>(true);
+                    var colLookup = SystemAPI.GetComponentLookup<URPMaterialPropertyBaseColor>(false);
+                    for (int i = 0; i < liveCitizens.Length; i++)
+                    {
+                        Entity e = liveCitizens[i];
+                        var cit = citLookup[e];
+                        if (cit.TeamId < liveTeams.Length && cit.MeshEntity != Entity.Null && colLookup.HasComponent(cit.MeshEntity))
+                        {
+                            colLookup[cit.MeshEntity] = new URPMaterialPropertyBaseColor { Value = liveTeams[cit.TeamId].Color };
+                        }
+                    }
+                    liveCitizens.Dispose();
+                }
+            }
+
             bool needsSpawn = matchState.InitialSpawnDone == 0 || matchState.RestartRequested == 1;
             if (!needsSpawn)
             {
@@ -49,7 +77,13 @@ namespace CrowdCity
             }
 
             var config = SystemAPI.GetSingleton<CrowdConfig>();
-            if (config.CitizenPrefab == Entity.Null)
+            Entity p0 = config.CitizenPrefabCP != Entity.Null ? config.CitizenPrefabCP : config.CitizenPrefab;
+            Entity p1 = config.CitizenPrefabSI != Entity.Null ? config.CitizenPrefabSI : config.CitizenPrefab;
+            Entity p2 = config.CitizenPrefabBurberry != Entity.Null ? config.CitizenPrefabBurberry : config.CitizenPrefab;
+            if (p0 == Entity.Null) p0 = p1 != Entity.Null ? p1 : p2;
+            if (p1 == Entity.Null) p1 = p0;
+            if (p2 == Entity.Null) p2 = p0;
+            if (p0 == Entity.Null)
             {
                 return;
             }
@@ -68,12 +102,26 @@ namespace CrowdCity
             var teams = SystemAPI.GetBuffer<TeamStateElement>(singletonEntity);
             teams.Clear();
 
-            // Index 0 = Neutral, 1 = Player, 2..7 = AI Rivals
-            InitTeams(ref teams, ref config.WaypointsBlob.Value, config, ref rng);
+            // Index 0 = Neutral, 1 = Player, 2..8 = AI Rivals
+            InitTeams(ref teams, ref config.WaypointsBlob.Value, config, matchState.SelectedPlayerClubId, ref rng);
 
             int totalToSpawn = config.InitialNeutralCount + (1 + config.AITeamCount) * config.InitialTeamSize;
             var spawnedEntities = new NativeArray<Entity>(totalToSpawn, Allocator.Temp);
-            state.EntityManager.Instantiate(config.CitizenPrefab, spawnedEntities);
+            int c0 = totalToSpawn / 3;
+            int c1 = totalToSpawn / 3;
+            int c2 = totalToSpawn - c0 - c1;
+            if (c0 > 0) state.EntityManager.Instantiate(p0, spawnedEntities.GetSubArray(0, c0));
+            if (c1 > 0) state.EntityManager.Instantiate(p1, spawnedEntities.GetSubArray(c0, c1));
+            if (c2 > 0) state.EntityManager.Instantiate(p2, spawnedEntities.GetSubArray(c0 + c1, c2));
+
+            // Fisher-Yates shuffle so all 3 casual gear styles mix uniformly across clubs & passersby
+            for (int i = totalToSpawn - 1; i > 0; i--)
+            {
+                int j = rng.NextInt(0, i + 1);
+                Entity tmp = spawnedEntities[i];
+                spawnedEntities[i] = spawnedEntities[j];
+                spawnedEntities[j] = tmp;
+            }
 
             var citizenLookup = SystemAPI.GetComponentLookup<CitizenData>(false);
             var transformLookup = SystemAPI.GetComponentLookup<LocalTransform>(false);
@@ -94,7 +142,7 @@ namespace CrowdCity
                 {
                     Entity e = spawnedEntities[idx++];
                     float angle = rng.NextFloat(0f, math.PI * 2f);
-                    float2 pos = team.LeaderPos + CrowdFormationMath.GetFormationOffset((ushort)m, e.Index);
+                    float2 pos = team.LeaderPos + CrowdFormationMath.GetFormationOffset((ushort)m, e.Index, config.FormationSpacing);
                     ObstacleMath.ResolveObstacles(ref pos, 0.45f, config.MapHalfSize, ref obstacles);
 
                     float phase = rng.NextFloat(0f, 1.5f);
@@ -116,6 +164,9 @@ namespace CrowdCity
                     citizen.CurrentAnimIntent = CrowdConstants.ClipIdle;
                     citizen.FormationSlot = (ushort)m;
                     citizen.Velocity = float2.zero;
+                    citizen.FightTimer = 0f;
+                    citizen.PendingTeamId = 0;
+                    citizen.FightFocusPos = float2.zero;
                     citizenLookup[e] = citizen;
 
                     transformLookup[e] = LocalTransform.FromPositionRotation(
@@ -168,6 +219,9 @@ namespace CrowdCity
                 citizen.CurrentAnimIntent = CrowdConstants.ClipWalk;
                 citizen.FormationSlot = 0;
                 citizen.Velocity = float2.zero;
+                citizen.FightTimer = 0f;
+                citizen.PendingTeamId = 0;
+                citizen.FightFocusPos = float2.zero;
                 citizenLookup[e] = citizen;
 
                 transformLookup[e] = LocalTransform.FromPositionRotation(
@@ -194,9 +248,12 @@ namespace CrowdCity
 
             // Reset match state
             bool wasRestart = matchState.RestartRequested == 1;
+            bool returnToMenu = matchState.ReturnToMenuRequested == 1;
             matchState.InitialSpawnDone = 1;
             matchState.RestartRequested = 0;
-            matchState.Phase = wasRestart ? CrowdConstants.MatchPlaying : CrowdConstants.MatchMenu;
+            matchState.ClubApplyRequested = 0;
+            matchState.ReturnToMenuRequested = 0;
+            matchState.Phase = (wasRestart && !returnToMenu) ? CrowdConstants.MatchPlaying : CrowdConstants.MatchMenu;
             matchState.TimeRemaining = config.MatchDuration;
             matchState.TotalAbsorbedByPlayer = 0;
             matchState.TotalActiveCitizens = totalToSpawn;
@@ -208,18 +265,22 @@ namespace CrowdCity
 
             var sounds = SystemAPI.GetBuffer<SoundEventElement>(singletonEntity);
             sounds.Clear();
+            var fxEvents = SystemAPI.GetBuffer<FightFxEvent>(singletonEntity);
+            fxEvents.Clear();
         }
 
         private static void InitTeams(
             ref DynamicBuffer<TeamStateElement> teams,
             ref CityWaypointsBlob waypoints,
             in CrowdConfig config,
+            byte selectedPlayerClubId,
             ref Unity.Mathematics.Random rng)
         {
             // Team 0: Neutral
             teams.Add(new TeamStateElement
             {
                 TeamId = 0,
+                ClubId = 0,
                 Color = new float4(0.84f, 0.85f, 0.88f, 1f),
                 LeaderPos = float2.zero,
                 LeaderVelocity = float2.zero,
@@ -231,17 +292,6 @@ namespace CrowdCity
                 IsAlive = 1,
                 IsPlayer = 0
             });
-
-            // Vibrant low-poly palette for Teams 1..7
-            FixedList512Bytes<float4> colors = default;
-            colors.Add(new float4(0.14f, 0.56f, 1.00f, 1f)); // 1: Player Vivid Blue
-            colors.Add(new float4(0.96f, 0.24f, 0.24f, 1f)); // 2: Crimson Red
-            colors.Add(new float4(1.00f, 0.56f, 0.12f, 1f)); // 3: Bright Orange
-            colors.Add(new float4(0.16f, 0.82f, 0.42f, 1f)); // 4: Emerald Green
-            colors.Add(new float4(0.68f, 0.28f, 0.96f, 1f)); // 5: Royal Purple
-            colors.Add(new float4(0.98f, 0.82f, 0.14f, 1f)); // 6: Golden Yellow
-            colors.Add(new float4(0.10f, 0.86f, 0.90f, 1f)); // 7: Cyan
-            colors.Add(new float4(0.96f, 0.28f, 0.72f, 1f)); // 8: Magenta
 
             int activeTeams = 1 + config.AITeamCount;
             ref var obstacles = ref config.ObstaclesBlob.Value;
@@ -266,7 +316,8 @@ namespace CrowdCity
                 teams.Add(new TeamStateElement
                 {
                     TeamId = (byte)t,
-                    Color = colors[t - 1],
+                    ClubId = (byte)t,
+                    Color = new float4(0.8f, 0.8f, 0.8f, 1f),
                     LeaderPos = spawnPos,
                     LeaderVelocity = float2.zero,
                     MoveDir = float2.zero,
@@ -277,6 +328,49 @@ namespace CrowdCity
                     IsAlive = (byte)(active ? 1 : 0),
                     IsPlayer = (byte)(t == CrowdConstants.TeamPlayer ? 1 : 0)
                 });
+            }
+
+            AssignClubColorsAndIds(ref teams, selectedPlayerClubId);
+        }
+
+        private static void AssignClubColorsAndIds(ref DynamicBuffer<TeamStateElement> teams, byte selectedPlayerClubId)
+        {
+            // Vibrant low-poly palette matching Clubs 1..8
+            FixedList512Bytes<float4> colors = default;
+            colors.Add(new float4(0.14f, 0.56f, 1.00f, 1f)); // 1: Динамо
+            colors.Add(new float4(0.96f, 0.24f, 0.24f, 1f)); // 2: Спартак
+            colors.Add(new float4(1.00f, 0.56f, 0.12f, 1f)); // 3: Урал
+            colors.Add(new float4(0.16f, 0.82f, 0.42f, 1f)); // 4: Краснодар
+            colors.Add(new float4(0.68f, 0.28f, 0.96f, 1f)); // 5: Фиорентина
+            colors.Add(new float4(0.98f, 0.82f, 0.14f, 1f)); // 6: Ростов
+            colors.Add(new float4(0.10f, 0.86f, 0.90f, 1f)); // 7: Зенит
+            colors.Add(new float4(0.96f, 0.28f, 0.72f, 1f)); // 8: Палермо
+
+            byte chosen = (byte)math.clamp((int)selectedPlayerClubId, 1, 8);
+            if (teams.Length > CrowdConstants.TeamPlayer)
+            {
+                var pTeam = teams[CrowdConstants.TeamPlayer];
+                pTeam.ClubId = chosen;
+                pTeam.Color = colors[chosen - 1];
+                teams[CrowdConstants.TeamPlayer] = pTeam;
+            }
+
+            byte aiClub = 1;
+            for (int t = 2; t < teams.Length; t++)
+            {
+                if (aiClub == chosen)
+                {
+                    aiClub++;
+                }
+
+                if (aiClub <= 8)
+                {
+                    var aiTeam = teams[t];
+                    aiTeam.ClubId = aiClub;
+                    aiTeam.Color = colors[aiClub - 1];
+                    teams[t] = aiTeam;
+                    aiClub++;
+                }
             }
         }
 

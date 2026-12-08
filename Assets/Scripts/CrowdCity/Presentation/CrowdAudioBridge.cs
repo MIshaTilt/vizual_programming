@@ -14,6 +14,7 @@ namespace CrowdCity
         public AudioClip VictoryClip;
         public AudioClip DefeatClip;
         public AudioClip AmbienceClip;
+        public AudioClip FightClip;
 
         [Header("Settings")]
         public int PoolSize = 12;
@@ -25,6 +26,7 @@ namespace CrowdCity
         private int _nextPoolIdx;
         private float _lastRecruitTime;
         private float _lastStealTime;
+        private float _lastFightTime;
         private float _recruitComboPitch = 1f;
 
         private World _cachedWorld;
@@ -135,6 +137,14 @@ namespace CrowdCity
 
                     case CrowdConstants.SoundDefeat:
                         PlayClip(DefeatClip, SfxVolume, 1.0f);
+                        break;
+
+                    case CrowdConstants.SoundFight:
+                        if (now - _lastFightTime >= 0.08f && FightClip != null)
+                        {
+                            _lastFightTime = now;
+                            PlayClip(FightClip, SfxVolume * 0.78f, Random.Range(0.88f, 1.15f));
+                        }
                         break;
                 }
             }

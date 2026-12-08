@@ -11,6 +11,9 @@ namespace CrowdCity
     {
         [Header("Citizen Prefab")]
         public GameObject CitizenPrefab;
+        public GameObject CitizenPrefabCP;
+        public GameObject CitizenPrefabSI;
+        public GameObject CitizenPrefabBurberry;
 
         [Header("Population & Teams")]
         public int InitialNeutralCount = 1080;
@@ -23,6 +26,7 @@ namespace CrowdCity
         public float NeutralCaptureRadius = 2.6f;
         public float EnemyCaptureRadius = 2.0f;
         public float SeparationRadius = 0.95f;
+        [Range(0.35f, 0.85f)] public float FormationSpacing = 0.56f;
         public float BaseMoveSpeed = 9.0f;
         public float NeutralWalkSpeed = 2.1f;
 
@@ -38,6 +42,15 @@ namespace CrowdCity
                 Entity prefabEntity = authoring.CitizenPrefab != null
                     ? GetEntity(authoring.CitizenPrefab, TransformUsageFlags.Dynamic)
                     : Entity.Null;
+                Entity prefabCP = authoring.CitizenPrefabCP != null
+                    ? GetEntity(authoring.CitizenPrefabCP, TransformUsageFlags.Dynamic)
+                    : prefabEntity;
+                Entity prefabSI = authoring.CitizenPrefabSI != null
+                    ? GetEntity(authoring.CitizenPrefabSI, TransformUsageFlags.Dynamic)
+                    : prefabEntity;
+                Entity prefabBurberry = authoring.CitizenPrefabBurberry != null
+                    ? GetEntity(authoring.CitizenPrefabBurberry, TransformUsageFlags.Dynamic)
+                    : prefabEntity;
 
                 var obsBuilder = new BlobBuilder(Allocator.Temp);
                 ref var obsRoot = ref obsBuilder.ConstructRoot<CityObstaclesBlob>();
@@ -80,6 +93,9 @@ namespace CrowdCity
                 AddComponent(entity, new CrowdConfig
                 {
                     CitizenPrefab = prefabEntity,
+                    CitizenPrefabCP = prefabCP,
+                    CitizenPrefabSI = prefabSI,
+                    CitizenPrefabBurberry = prefabBurberry,
                     InitialNeutralCount = math.max(100, authoring.InitialNeutralCount),
                     InitialTeamSize = math.max(5, authoring.InitialTeamSize),
                     AITeamCount = math.clamp(authoring.AITeamCount, 1, CrowdConstants.MaxTeams - 2),
@@ -88,6 +104,7 @@ namespace CrowdCity
                     NeutralCaptureRadius = authoring.NeutralCaptureRadius,
                     EnemyCaptureRadius = authoring.EnemyCaptureRadius,
                     SeparationRadius = authoring.SeparationRadius,
+                    FormationSpacing = math.clamp(authoring.FormationSpacing, 0.35f, 0.85f),
                     BaseMoveSpeed = authoring.BaseMoveSpeed,
                     NeutralWalkSpeed = authoring.NeutralWalkSpeed,
                     ObstaclesBlob = obsBlobRef,
@@ -101,8 +118,11 @@ namespace CrowdCity
                     TotalAbsorbedByPlayer = 0,
                     TotalActiveCitizens = 0,
                     WinnerTeamId = 0,
+                    SelectedPlayerClubId = CrowdConstants.TeamPlayer,
                     StartRequested = 0,
                     RestartRequested = 0,
+                    ClubApplyRequested = 0,
+                    ReturnToMenuRequested = 0,
                     InitialSpawnDone = 0,
                     LastCountdownSecond = 11
                 });
@@ -119,6 +139,7 @@ namespace CrowdCity
 
                 AddBuffer<TeamStateElement>(entity);
                 AddBuffer<SoundEventElement>(entity);
+                AddBuffer<FightFxEvent>(entity);
                 AddComponent(entity, new SpatialGridHolder());
                 AddComponent(entity, new ConvertBufferHolder());
             }

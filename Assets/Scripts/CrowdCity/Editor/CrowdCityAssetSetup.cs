@@ -15,6 +15,9 @@ namespace CrowdCity.Editor
         public const string ShaderGraphPath = "Assets/Shaders/CrowdCitizenSkinning.shadergraph";
         public const string MaterialPath = "Assets/Materials/CrowdCitizenMat.mat";
         public const string PrefabPath = "Assets/Prefabs/CrowdCitizenPrefab.prefab";
+        public const string PrefabCPPath = "Assets/Prefabs/CrowdCitizen_CP.prefab";
+        public const string PrefabSIPath = "Assets/Prefabs/CrowdCitizen_SI.prefab";
+        public const string PrefabBurberryPath = "Assets/Prefabs/CrowdCitizen_Burberry.prefab";
 
         [MenuItem("Tools/Crowd City/Setup Character, Shader & Prefab")]
         public static GameObject SetupAllAssets()
@@ -24,14 +27,19 @@ namespace CrowdCity.Editor
             EnsureFolder("Assets/Prefabs");
 
             FixStickmanFbxAndClips();
+            var gear = CrowdCityCasualGearBuilder.BuildAllCasualAssets();
             CreateSkinningShaderGraph();
             Material mat = CreateOrUpdateCitizenMaterial();
-            GameObject prefab = CreateCleanCitizenPrefab(mat);
+
+            GameObject basePrefab = CreateCleanCitizenPrefab(PrefabPath, mat, gear.FightClip, null, null, null, null);
+            CreateCleanCitizenPrefab(PrefabCPPath, mat, gear.FightClip, "Sock_CPBeanie", "Head/", gear.CPBeanieMesh, gear.CPBeanieMat);
+            CreateCleanCitizenPrefab(PrefabSIPath, mat, gear.FightClip, "Sock_StoneIslandPatch", "LeftArm/", gear.StoneIslandMesh, gear.StoneIslandMat);
+            CreateCleanCitizenPrefab(PrefabBurberryPath, mat, gear.FightClip, "Sock_BurberryScarf", "Neck/", gear.BurberryScarfMesh, gear.BurberryScarfMat);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[CrowdCityAssetSetup] Rig, animations, Latios skinning ShaderGraph, material, and CrowdCitizenPrefab ready.");
-            return prefab;
+            Debug.Log("[CrowdCityAssetSetup] Rig, Fight.anim, 3 casual gear prefabs, and CrowdCitizenPrefab ready.");
+            return basePrefab;
         }
 
         private static void EnsureFolder(string path)
@@ -359,7 +367,14 @@ namespace CrowdCity.Editor
             return mat;
         }
 
-        public static GameObject CreateCleanCitizenPrefab(Material mat)
+        public static GameObject CreateCleanCitizenPrefab(
+            string prefabPath,
+            Material mat,
+            AnimationClip fightClip,
+            string socketName,
+            string reverseBonePath,
+            Mesh gearMesh,
+            Material gearMat)
         {
             GameObject fbx = AssetDatabase.LoadAssetAtPath<GameObject>(StickmanFbxPath);
             if (fbx == null)
@@ -368,7 +383,7 @@ namespace CrowdCity.Editor
             }
 
             GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(fbx);
-            instance.name = "CrowdCitizenPrefab";
+            instance.name = System.IO.Path.GetFileNameWithoutExtension(prefabPath);
             PrefabUtility.UnpackPrefabInstance(instance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
 
             var animator = instance.GetComponent<Animator>();
@@ -393,13 +408,30 @@ namespace CrowdCity.Editor
                 }
             }
 
+            // Attach casual gear to bone via Latios Kinemation SocketAuthoring (driven in Burst by UpdateSocketsSystem)
+            if (!string.IsNullOrEmpty(reverseBonePath) && gearMesh != null && gearMat != null)
+            {
+                GameObject sockGO = new GameObject(socketName);
+                sockGO.transform.SetParent(instance.transform, false);
+
+                var sock = sockGO.AddComponent<Latios.Kinemation.Authoring.SocketAuthoring>();
+                sock.useReversePath = true;
+                sock.reversePathStartsWith = reverseBonePath;
+
+                var mf = sockGO.AddComponent<MeshFilter>();
+                mf.sharedMesh = gearMesh;
+                var mr = sockGO.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = gearMat;
+            }
+
             var clipsAuth = instance.AddComponent<AnimationClipsAuthoring>();
             clipsAuth.clips = new List<AnimationClip>
             {
                 AssetDatabase.LoadAssetAtPath<AnimationClip>($"{AnimFolder}/Idle.anim"),
                 AssetDatabase.LoadAssetAtPath<AnimationClip>($"{AnimFolder}/Walk.anim"),
                 AssetDatabase.LoadAssetAtPath<AnimationClip>($"{AnimFolder}/Run.anim"),
-                AssetDatabase.LoadAssetAtPath<AnimationClip>($"{AnimFolder}/Yelling.anim")
+                AssetDatabase.LoadAssetAtPath<AnimationClip>($"{AnimFolder}/Yelling.anim"),
+                fightClip != null ? fightClip : AssetDatabase.LoadAssetAtPath<AnimationClip>(CrowdCityCasualGearBuilder.FightClipPath)
             };
 
             var stateAuth = instance.AddComponent<AnimationStateAuthoring>();
@@ -411,7 +443,7 @@ namespace CrowdCity.Editor
             var citizenAuth = instance.AddComponent<CitizenAuthoring>();
             citizenAuth.BaseSpeed = 8.8f;
 
-            GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(instance, PrefabPath);
+            GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
             UnityEngine.Object.DestroyImmediate(instance);
             return savedPrefab;
         }

@@ -29,14 +29,28 @@ namespace CrowdCity
             public Image ArrowImage;
         }
 
+        [Serializable]
+        public class ClubOptionButton
+        {
+            public byte ClubId;
+            public Button Button;
+            public Image Background;
+            public Image Swatch;
+            public Text Label;
+        }
+
         [Header("Panels")]
         public GameObject StartPanel;
         public GameObject HudPanel;
         public GameObject EndPanel;
 
-        [Header("Buttons")]
+        [Header("Buttons & Club Selector")]
         public Button PlayButton;
+        public Image PlayButtonBackground;
         public Button RestartButton;
+        public Button ChangeClubButton;
+        public Text SelectedClubHintText;
+        public List<ClubOptionButton> ClubButtons = new List<ClubOptionButton>();
 
         [Header("Top HUD")]
         public Text TimerText;
@@ -59,35 +73,146 @@ namespace CrowdCity
         private float _fpsAccumulator;
         private int _fpsFrames;
         private int _displayedFps = 60;
+        private byte _selectedClubId = CrowdConstants.TeamPlayer;
+        private bool _pendingClubPush;
 
-        private static readonly string[] TeamNames =
+        public static readonly string[] ClubNames =
         {
-            "Нейтралы",
-            "Вы",
-            "Красные",
-            "Оранжевые",
-            "Зелёные",
-            "Фиолетовые",
-            "Золотые",
-            "Голубые",
-            "Розовые"
+            "Прохожие",
+            "Динамо",
+            "Спартак",
+            "Урал",
+            "Краснодар",
+            "Фиорентина",
+            "Ростов",
+            "Зенит",
+            "Палермо"
         };
 
-        private readonly List<(int index, int count, float4 color, bool isPlayer)> _sortedTeams = new List<(int, int, float4, bool)>(9);
+        public static readonly Color[] ClubColors =
+        {
+            new Color(0.84f, 0.85f, 0.88f, 1f),
+            new Color(0.14f, 0.56f, 1.00f, 1f),
+            new Color(0.96f, 0.24f, 0.24f, 1f),
+            new Color(1.00f, 0.56f, 0.12f, 1f),
+            new Color(0.16f, 0.82f, 0.42f, 1f),
+            new Color(0.68f, 0.28f, 0.96f, 1f),
+            new Color(0.98f, 0.82f, 0.14f, 1f),
+            new Color(0.10f, 0.86f, 0.90f, 1f),
+            new Color(0.96f, 0.28f, 0.72f, 1f)
+        };
+
+        private readonly List<(int teamIndex, byte clubId, int count, float4 color, bool isPlayer)> _sortedTeams =
+            new List<(int, byte, int, float4, bool)>(9);
 
         private void Awake()
         {
+            if (ClubButtons.Count == 0 && StartPanel != null)
+            {
+                BuildRuntimeClubSelectorFallback();
+            }
+
             if (PlayButton != null)
             {
+                if (PlayButtonBackground == null)
+                {
+                    PlayButtonBackground = PlayButton.GetComponent<Image>();
+                }
                 PlayButton.onClick.AddListener(OnPlayClicked);
             }
             if (RestartButton != null)
             {
                 RestartButton.onClick.AddListener(OnRestartClicked);
             }
+            if (ChangeClubButton != null)
+            {
+                ChangeClubButton.onClick.AddListener(OnChangeClubClicked);
+            }
+
+            for (int i = 0; i < ClubButtons.Count; i++)
+            {
+                var opt = ClubButtons[i];
+                if (opt != null && opt.Button != null)
+                {
+                    byte cid = opt.ClubId;
+                    opt.Button.onClick.AddListener(() => SelectClub(cid));
+                }
+            }
+
             if (MainCamera == null)
             {
                 MainCamera = Camera.main;
+            }
+
+            UpdateClubSelectionVisuals();
+        }
+
+        public void SelectClub(byte clubId)
+        {
+            _selectedClubId = (byte)Mathf.Clamp(clubId, 1, 8);
+            _pendingClubPush = true;
+            UpdateClubSelectionVisuals();
+            TryPushSelectedClubToEcs();
+        }
+
+        private bool TryPushSelectedClubToEcs()
+        {
+            var world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated || _matchQuery == default || _matchQuery.IsEmptyIgnoreFilter)
+            {
+                return false;
+            }
+
+            Entity singleton = _matchQuery.GetSingletonEntity();
+            var match = world.EntityManager.GetComponentData<MatchState>(singleton);
+            match.SelectedPlayerClubId = _selectedClubId;
+            match.ClubApplyRequested = 1;
+            world.EntityManager.SetComponentData(singleton, match);
+            _pendingClubPush = false;
+            return true;
+        }
+
+        private void UpdateClubSelectionVisuals()
+        {
+            Color chosenCol = _selectedClubId < ClubColors.Length
+                ? ClubColors[_selectedClubId]
+                : ClubColors[1];
+
+            for (int i = 0; i < ClubButtons.Count; i++)
+            {
+                var opt = ClubButtons[i];
+                if (opt == null) continue;
+
+                bool selected = opt.ClubId == _selectedClubId;
+                Color clubCol = opt.ClubId < ClubColors.Length ? ClubColors[opt.ClubId] : Color.white;
+
+                if (opt.Background != null)
+                {
+                    opt.Background.color = selected
+                        ? Color.Lerp(new Color(0.18f, 0.23f, 0.34f, 1f), clubCol, 0.35f)
+                        : new Color(0.15f, 0.19f, 0.27f, 0.92f);
+                }
+                if (opt.Swatch != null)
+                {
+                    opt.Swatch.color = clubCol;
+                }
+                if (opt.Label != null)
+                {
+                    opt.Label.fontStyle = selected ? FontStyle.Bold : FontStyle.Normal;
+                    opt.Label.color = selected ? Color.white : new Color(0.84f, 0.88f, 0.94f, 1f);
+                }
+            }
+
+            if (PlayButtonBackground != null)
+            {
+                PlayButtonBackground.color = chosenCol;
+            }
+
+            if (SelectedClubHintText != null)
+            {
+                string clubName = _selectedClubId < ClubNames.Length ? ClubNames[_selectedClubId] : "Динамо";
+                SelectedClubHintText.text = $"Выбранный клуб: {clubName}";
+                SelectedClubHintText.color = Color.Lerp(Color.white, chosenCol, 0.45f);
             }
         }
 
@@ -101,8 +226,11 @@ namespace CrowdCity
 
             Entity singleton = _matchQuery.GetSingletonEntity();
             var match = world.EntityManager.GetComponentData<MatchState>(singleton);
+            match.SelectedPlayerClubId = _selectedClubId;
+            match.ClubApplyRequested = 1;
             match.StartRequested = 1;
             world.EntityManager.SetComponentData(singleton, match);
+            _pendingClubPush = false;
         }
 
         private void OnRestartClicked()
@@ -115,6 +243,24 @@ namespace CrowdCity
 
             Entity singleton = _matchQuery.GetSingletonEntity();
             var match = world.EntityManager.GetComponentData<MatchState>(singleton);
+            match.SelectedPlayerClubId = _selectedClubId;
+            match.ReturnToMenuRequested = 0;
+            match.RestartRequested = 1;
+            world.EntityManager.SetComponentData(singleton, match);
+        }
+
+        private void OnChangeClubClicked()
+        {
+            var world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated || _matchQuery == default || _matchQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            Entity singleton = _matchQuery.GetSingletonEntity();
+            var match = world.EntityManager.GetComponentData<MatchState>(singleton);
+            match.SelectedPlayerClubId = _selectedClubId;
+            match.ReturnToMenuRequested = 1;
             match.RestartRequested = 1;
             world.EntityManager.SetComponentData(singleton, match);
         }
@@ -147,6 +293,11 @@ namespace CrowdCity
             if (_matchQuery.IsEmptyIgnoreFilter)
             {
                 return;
+            }
+
+            if (_pendingClubPush)
+            {
+                TryPushSelectedClubToEcs();
             }
 
             Entity singleton = _matchQuery.GetSingletonEntity();
@@ -184,15 +335,17 @@ namespace CrowdCity
             if (PlayerCountText != null)
             {
                 PlayerCountText.text = playerTeam.MemberCount.ToString();
+                PlayerCountText.color = new Color(playerTeam.Color.x, playerTeam.Color.y, playerTeam.Color.z, 1f);
             }
 
-            // Build sorted leaderboard (Teams 1..7)
+            // Build sorted leaderboard (Teams 1..8)
             _sortedTeams.Clear();
             for (int t = 1; t < teams.Length; t++)
             {
                 if (teams[t].IsAlive == 1 || t == CrowdConstants.TeamPlayer)
                 {
-                    _sortedTeams.Add((t, teams[t].MemberCount, teams[t].Color, t == CrowdConstants.TeamPlayer));
+                    byte clubId = teams[t].ClubId != 0 ? teams[t].ClubId : (byte)t;
+                    _sortedTeams.Add((t, clubId, teams[t].MemberCount, teams[t].Color, t == CrowdConstants.TeamPlayer));
                 }
             }
             _sortedTeams.Sort((a, b) => b.count.CompareTo(a.count));
@@ -210,15 +363,15 @@ namespace CrowdCity
                     if (row.Swatch != null) row.Swatch.color = teamColor;
                     if (row.NameText != null)
                     {
-                        string tName = item.index < TeamNames.Length ? TeamNames[item.index] : $"Команда {item.index}";
-                        row.NameText.text = $"{i + 1}. {tName}";
+                        string clubName = item.clubId < ClubNames.Length ? ClubNames[item.clubId] : $"Клуб {item.clubId}";
+                        row.NameText.text = item.isPlayer ? $"{i + 1}. {clubName} (Вы)" : $"{i + 1}. {clubName}";
                         row.NameText.fontStyle = item.isPlayer ? FontStyle.Bold : FontStyle.Normal;
                     }
                     if (row.CountText != null) row.CountText.text = item.count.ToString();
                     if (row.Background != null)
                     {
                         row.Background.color = item.isPlayer
-                            ? new Color(0.14f, 0.56f, 1f, 0.38f)
+                            ? new Color(teamColor.r, teamColor.g, teamColor.b, 0.36f)
                             : new Color(0.08f, 0.10f, 0.14f, 0.62f);
                     }
                 }
@@ -251,9 +404,11 @@ namespace CrowdCity
                     }
                 }
 
-                if (EndRankText != null) EndRankText.text = $"Место: #{rank} из {math.max(1, _sortedTeams.Count)}";
-                if (EndScoreText != null) EndScoreText.text = $"Итоговая толпа: {playerTeam.MemberCount} (пик: {playerTeam.PeakCount})";
-                if (EndAbsorbedText != null) EndAbsorbedText.text = $"Поглощено за матч: {match.TotalAbsorbedByPlayer}";
+                byte playerClubId = playerTeam.ClubId != 0 ? playerTeam.ClubId : (byte)1;
+                string playerClubName = playerClubId < ClubNames.Length ? ClubNames[playerClubId] : "Динамо";
+                if (EndRankText != null) EndRankText.text = $"{playerClubName} — Место #{rank} из {math.max(1, _sortedTeams.Count)}";
+                if (EndScoreText != null) EndScoreText.text = $"Итоговая фирма: {playerTeam.MemberCount} (пик: {playerTeam.PeakCount})";
+                if (EndAbsorbedText != null) EndAbsorbedText.text = $"Переманено в стычках: {match.TotalAbsorbedByPlayer}";
             }
         }
 
@@ -322,6 +477,125 @@ namespace CrowdCity
                     }
                 }
             }
+        }
+
+        // Seamless runtime UI fallback if CrowdCityScene hasn't been rebuilt yet
+        private void BuildRuntimeClubSelectorFallback()
+        {
+            Transform startCard = StartPanel.transform.Find("StartCard");
+            if (startCard == null) return;
+
+            Font uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (uiFont == null) uiFont = Font.CreateDynamicFontFromOSFont("Arial", 20);
+
+            startCard.GetComponent<RectTransform>().sizeDelta = new Vector2(820f, 580f);
+
+            var title = startCard.Find("Title") as RectTransform;
+            if (title != null) title.anchoredPosition = new Vector2(0f, 222f);
+            var desc = startCard.Find("Desc") as RectTransform;
+            if (desc != null) desc.anchoredPosition = new Vector2(0f, 152f);
+            if (PlayButton != null)
+            {
+                var pr = PlayButton.GetComponent<RectTransform>();
+                pr.anchoredPosition = new Vector2(0f, -198f);
+                pr.sizeDelta = new Vector2(300f, 70f);
+            }
+
+            SelectedClubHintText = CreateRuntimeText("SelectedClubHint", startCard, "Выбранный клуб: Динамо", 21, FontStyle.Bold, Color.white, uiFont);
+            SelectedClubHintText.rectTransform.anchoredPosition = new Vector2(0f, -118f);
+            SelectedClubHintText.rectTransform.sizeDelta = new Vector2(600f, 36f);
+
+            for (int i = 0; i < 8; i++)
+            {
+                byte clubId = (byte)(i + 1);
+                int col = i % 4;
+                int row = i / 4;
+                float x = -285f + col * 190f;
+                float y = 36f - row * 72f;
+
+                var btnGO = new GameObject($"ClubBtn_{clubId}");
+                btnGO.transform.SetParent(startCard, false);
+                var rt = btnGO.AddComponent<RectTransform>();
+                rt.anchoredPosition = new Vector2(x, y);
+                rt.sizeDelta = new Vector2(176f, 58f);
+
+                var bg = btnGO.AddComponent<Image>();
+                bg.color = new Color(0.15f, 0.19f, 0.27f, 0.92f);
+                var btn = btnGO.AddComponent<Button>();
+
+                var swGO = new GameObject("Swatch");
+                swGO.transform.SetParent(btnGO.transform, false);
+                var swRt = swGO.AddComponent<RectTransform>();
+                swRt.anchorMin = new Vector2(0f, 0f);
+                swRt.anchorMax = new Vector2(0f, 1f);
+                swRt.pivot = new Vector2(0f, 0.5f);
+                swRt.anchoredPosition = Vector2.zero;
+                swRt.sizeDelta = new Vector2(12f, 0f);
+                var swImg = swGO.AddComponent<Image>();
+                swImg.color = ClubColors[clubId];
+                swImg.raycastTarget = false;
+
+                var lbl = CreateRuntimeText("Label", btnGO.transform, ClubNames[clubId], 19, FontStyle.Normal, Color.white, uiFont);
+                lbl.rectTransform.anchorMin = Vector2.zero;
+                lbl.rectTransform.anchorMax = Vector2.one;
+                lbl.rectTransform.offsetMin = new Vector2(16f, 0f);
+                lbl.rectTransform.offsetMax = new Vector2(-6f, 0f);
+
+                ClubButtons.Add(new ClubOptionButton
+                {
+                    ClubId = clubId,
+                    Button = btn,
+                    Background = bg,
+                    Swatch = swImg,
+                    Label = lbl
+                });
+            }
+
+            if (EndPanel != null && ChangeClubButton == null)
+            {
+                Transform endCard = EndPanel.transform.Find("EndCard");
+                if (endCard != null)
+                {
+                    endCard.GetComponent<RectTransform>().sizeDelta = new Vector2(640f, 500f);
+                    if (RestartButton != null)
+                    {
+                        var rr = RestartButton.GetComponent<RectTransform>();
+                        rr.anchoredPosition = new Vector2(0f, -112f);
+                        rr.sizeDelta = new Vector2(320f, 66f);
+                    }
+
+                    var chGO = new GameObject("ChangeClubButton");
+                    chGO.transform.SetParent(endCard, false);
+                    var chRt = chGO.AddComponent<RectTransform>();
+                    chRt.anchoredPosition = new Vector2(0f, -190f);
+                    chRt.sizeDelta = new Vector2(320f, 54f);
+                    var chBg = chGO.AddComponent<Image>();
+                    chBg.color = new Color(0.24f, 0.30f, 0.42f, 1f);
+                    ChangeClubButton = chGO.AddComponent<Button>();
+
+                    var chLbl = CreateRuntimeText("Label", chGO.transform, "ВЫБРАТЬ КЛУБ", 23, FontStyle.Bold, Color.white, uiFont);
+                    chLbl.rectTransform.anchorMin = Vector2.zero;
+                    chLbl.rectTransform.anchorMax = Vector2.one;
+                    chLbl.rectTransform.offsetMin = Vector2.zero;
+                    chLbl.rectTransform.offsetMax = Vector2.zero;
+                }
+            }
+        }
+
+        private static Text CreateRuntimeText(string name, Transform parent, string content, int fontSize, FontStyle style, Color col, Font font)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<RectTransform>();
+            var t = go.AddComponent<Text>();
+            t.text = content;
+            t.font = font;
+            t.fontSize = fontSize;
+            t.fontStyle = style;
+            t.color = col;
+            t.alignment = TextAnchor.MiddleCenter;
+            t.raycastTarget = false;
+            return t;
         }
     }
 }

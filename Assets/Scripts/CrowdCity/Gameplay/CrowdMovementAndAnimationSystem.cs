@@ -105,6 +105,7 @@ namespace CrowdCity
                 WinnerTeamId = matchState.WinnerTeamId,
                 MapHalfSize = config.MapHalfSize,
                 SeparationRadius = config.SeparationRadius,
+                FormationSpacing = config.FormationSpacing,
                 NeutralWalkSpeed = config.NeutralWalkSpeed,
                 DeltaTime = dt
             };
@@ -203,6 +204,7 @@ namespace CrowdCity
         public byte WinnerTeamId;
         public float MapHalfSize;
         public float SeparationRadius;
+        public float FormationSpacing;
         public float NeutralWalkSpeed;
         public float DeltaTime;
 
@@ -224,8 +226,9 @@ namespace CrowdCity
 
             // Boundary-aware symmetric local separation: always scan own cell (0,0) first,
             // then only neighboring cells within sepRadius of cell borders (at most 4 cells).
-            float sepRadius = math.max(SeparationRadius, 0.90f);
-            float minBodyDist = 0.70f;
+            float spacing = FormationSpacing > 0.1f ? FormationSpacing : 0.56f;
+            float sepRadius = math.max(SeparationRadius, spacing * 1.55f);
+            float minBodyDist = math.min(0.70f, spacing * 1.25f);
             float2 localPos = pos - (float2)myCell * CrowdConstants.SpatialCellSize;
 
             int dxMin = localPos.x < sepRadius ? -1 : 0;
@@ -288,13 +291,41 @@ namespace CrowdCity
                     desiredClip = CrowdConstants.ClipWalk;
                     desiredAnimSpeed = 1.0f;
                 }
+                else if (citizen.FightTimer > 0f)
+                {
+                    // Active 0.5s brawl: square up face-to-face around clash point & punch energetically
+                    float2 toClash = citizen.FightFocusPos - pos;
+                    float dist = math.length(toClash);
+                    float2 dir = dist > 0.01f ? toClash / dist : new float2(0f, 1f);
+                    float2 perp = new float2(-dir.y, dir.x);
+
+                    float pulse = math.sin(citizen.FightTimer * 36f + entity.Index * 1.7f);
+                    float targetStandoff = 0.50f + pulse * 0.16f;
+                    float2 targetPos = citizen.FightFocusPos - dir * targetStandoff + perp * (math.cos(citizen.FightTimer * 28f + entity.Index) * 0.22f);
+                    float2 desiredVel = (targetPos - pos) * 8.0f + sepVel * 0.4f;
+
+                    float maxBrawlSpeed = citizen.BaseSpeed * 0.85f;
+                    float dvSq = math.lengthsq(desiredVel);
+                    if (dvSq > maxBrawlSpeed * maxBrawlSpeed)
+                    {
+                        desiredVel *= maxBrawlSpeed / math.sqrt(dvSq);
+                    }
+
+                    citizen.Velocity = math.lerp(citizen.Velocity, desiredVel, math.saturate(DeltaTime * 16f));
+                    pos += citizen.Velocity * DeltaTime + depenetration * 0.6f;
+                    ObstacleMath.ResolveObstacles(ref pos, 0.40f, MapHalfSize, ref obstacles);
+
+                    faceDir = dir;
+                    desiredClip = CrowdConstants.ClipFight;
+                    desiredAnimSpeed = 1.25f;
+                }
                 else
                 {
                     byte teamId = citizen.TeamId;
                     float2 leaderPos = TeamPositions[teamId];
                     float2 leaderVel = TeamVelocities[teamId];
 
-                    float2 slotTarget = leaderPos + CrowdFormationMath.GetFormationOffset(citizen.FormationSlot, entity.Index);
+                    float2 slotTarget = leaderPos + CrowdFormationMath.GetFormationOffset(citizen.FormationSlot, entity.Index, spacing);
                     ObstacleMath.ResolveObstacles(ref slotTarget, 0.45f, MapHalfSize, ref obstacles);
 
                     float2 toSlot = slotTarget - pos;
@@ -377,7 +408,9 @@ namespace CrowdCity
             if (citizen.CurrentAnimIntent != desiredClip)
             {
                 citizen.CurrentAnimIntent = (byte)desiredClip;
-                float blendDuration = desiredClip == CrowdConstants.ClipRun ? 0.18f : 0.28f;
+                float blendDuration = desiredClip == CrowdConstants.ClipFight
+                    ? 0.08f
+                    : (desiredClip == CrowdConstants.ClipRun ? 0.18f : 0.28f);
                 AnimationUtilities.StartAnimationTransition(new TransitionInfo
                 {
                     TargetClipID = desiredClip,

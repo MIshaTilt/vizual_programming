@@ -63,14 +63,27 @@ namespace CrowdCity
             }
             _spatialGrid.Clear();
 
-            if (_convertEvents.Capacity < citizenCount)
+            if (_convertEvents.Capacity < citizenCount * 2)
             {
-                _convertEvents.Capacity = math.max(1024, citizenCount);
+                _convertEvents.Capacity = math.max(2048, citizenCount * 2);
             }
             _convertEvents.Clear();
 
             SystemAPI.SetSingleton(new SpatialGridHolder { Grid = _spatialGrid });
             SystemAPI.SetSingleton(new ConvertBufferHolder { Events = _convertEvents });
+
+            float dt = math.min(SystemAPI.Time.DeltaTime, 0.05f);
+
+            // Step 0: Advance active 0.5s brawls and emit completion conversions
+            if (matchState.Phase == CrowdConstants.MatchPlaying)
+            {
+                var tickFightsJob = new TickFightsJob
+                {
+                    DeltaTime = dt,
+                    ConvertEvents = _convertEvents.AsParallelWriter()
+                };
+                state.Dependency = tickFightsJob.ScheduleParallel(_citizensQuery, state.Dependency);
+            }
 
             // Step 1: Build 2D Spatial Hash Grid in parallel
             var buildJob = new BuildSpatialGridJob
@@ -102,8 +115,7 @@ namespace CrowdCity
             };
             state.Dependency = detectJob.ScheduleParallel(_citizensQuery, state.Dependency);
 
-            // Step 3: Apply conversions & update match timer / leaderboard / sound events sequentially
-            float dt = math.min(SystemAPI.Time.DeltaTime, 0.05f);
+            // Step 3: Apply conversions & update match timer / leaderboard / sound + FX events sequentially
             var applyJob = new ApplyConversionsJob
             {
                 SingletonEntity = singleton,
@@ -113,10 +125,47 @@ namespace CrowdCity
                 MatchLookup = SystemAPI.GetComponentLookup<MatchState>(false),
                 TeamBufferLookup = SystemAPI.GetBufferLookup<TeamStateElement>(false),
                 SoundBufferLookup = SystemAPI.GetBufferLookup<SoundEventElement>(false),
+                FightFxBufferLookup = SystemAPI.GetBufferLookup<FightFxEvent>(false),
                 DeltaTime = dt
             };
             state.Dependency = applyJob.Schedule(state.Dependency);
             state.Dependency = teamCounts.Dispose(state.Dependency);
+        }
+    }
+
+    [BurstCompile]
+    public partial struct TickFightsJob : IJobEntity
+    {
+        public float DeltaTime;
+
+        [NativeDisableContainerSafetyRestriction]
+        public NativeList<ConvertEvent>.ParallelWriter ConvertEvents;
+
+        [BurstCompile]
+        public void Execute(Entity entity, ref CitizenData citizen)
+        {
+            if (citizen.FightTimer <= 0f)
+            {
+                return;
+            }
+
+            citizen.FightTimer = math.max(0f, citizen.FightTimer - DeltaTime);
+            if (citizen.FightTimer <= 0f && citizen.PendingTeamId != 0)
+            {
+                byte newTeam = citizen.PendingTeamId;
+                citizen.PendingTeamId = 0;
+                citizen.ConvertCooldown = 0.75f;
+                ConvertEvents.AddNoResize(new ConvertEvent
+                {
+                    Citizen = entity,
+                    MeshEntity = citizen.MeshEntity,
+                    Attacker = Entity.Null,
+                    ClashPos = citizen.FightFocusPos,
+                    OldTeam = citizen.TeamId,
+                    NewTeam = newTeam,
+                    IsFightStart = 0
+                });
+            }
         }
     }
 
@@ -137,7 +186,8 @@ namespace CrowdCity
                 MeshEntity = citizen.MeshEntity,
                 Pos = pos,
                 TeamId = citizen.TeamId,
-                ConvertCooldown = citizen.ConvertCooldown
+                ConvertCooldown = citizen.ConvertCooldown,
+                FightTimer = citizen.FightTimer
             });
         }
     }
@@ -156,7 +206,7 @@ namespace CrowdCity
         [BurstCompile]
         public void Execute(Entity entity, in CitizenData citizen, in LocalTransform transform)
         {
-            if (citizen.ConvertCooldown > 0f)
+            if (citizen.ConvertCooldown > 0f || citizen.FightTimer > 0f || citizen.PendingTeamId != 0)
             {
                 return;
             }
@@ -169,6 +219,8 @@ namespace CrowdCity
             byte bestNewTeam = 0;
             int bestNewTeamCount = myCount;
             float bestDistSq = myTeam == CrowdConstants.TeamNeutral ? NeutralRadiusSq : EnemyRadiusSq;
+            Entity bestAttacker = Entity.Null;
+            float2 bestAttackerPos = myPos;
 
             for (int dx = -1; dx <= 1; dx++)
             {
@@ -201,6 +253,8 @@ namespace CrowdCity
                                 bestDistSq = distSq;
                                 bestNewTeam = other.TeamId;
                                 bestNewTeamCount = otherCount;
+                                bestAttacker = other.Entity;
+                                bestAttackerPos = other.Pos;
                             }
                         }
                     }
@@ -210,12 +264,16 @@ namespace CrowdCity
 
             if (bestNewTeam != 0)
             {
+                bool isEnemyFight = myTeam != CrowdConstants.TeamNeutral;
                 ConvertEvents.AddNoResize(new ConvertEvent
                 {
                     Citizen = entity,
                     MeshEntity = citizen.MeshEntity,
+                    Attacker = bestAttacker,
+                    ClashPos = (myPos + bestAttackerPos) * 0.5f,
                     OldTeam = myTeam,
-                    NewTeam = bestNewTeam
+                    NewTeam = bestNewTeam,
+                    IsFightStart = (byte)(isEnemyFight ? 1 : 0)
                 });
             }
         }
@@ -234,6 +292,7 @@ namespace CrowdCity
         public ComponentLookup<MatchState> MatchLookup;
         public BufferLookup<TeamStateElement> TeamBufferLookup;
         public BufferLookup<SoundEventElement> SoundBufferLookup;
+        public BufferLookup<FightFxEvent> FightFxBufferLookup;
         public float DeltaTime;
 
         [BurstCompile]
@@ -242,9 +301,12 @@ namespace CrowdCity
             var match = MatchLookup[SingletonEntity];
             var teams = TeamBufferLookup[SingletonEntity];
             var sounds = SoundBufferLookup[SingletonEntity];
+            var fxEvents = FightFxBufferLookup[SingletonEntity];
 
             int recruitedNeutralByPlayer = 0;
             int stolenEnemyByPlayer = 0;
+            int fightsWithPlayer = 0;
+            int fxAddedThisFrame = 0;
 
             for (int i = 0; i < Events.Length; i++)
             {
@@ -258,6 +320,48 @@ namespace CrowdCity
                 byte actualOld = c.TeamId;
                 if (actualOld == ev.NewTeam || ev.NewTeam >= teams.Length)
                 {
+                    continue;
+                }
+
+                if (ev.IsFightStart == 1)
+                {
+                    if (actualOld == CrowdConstants.TeamNeutral || c.FightTimer > 0f || c.PendingTeamId != 0)
+                    {
+                        continue;
+                    }
+
+                    c.FightTimer = 0.5f;
+                    c.PendingTeamId = ev.NewTeam;
+                    c.FightFocusPos = ev.ClashPos;
+                    CitizenLookup[ev.Citizen] = c;
+
+                    if (ev.Attacker != Entity.Null && CitizenLookup.HasComponent(ev.Attacker))
+                    {
+                        CitizenData attacker = CitizenLookup[ev.Attacker];
+                        if (attacker.TeamId == ev.NewTeam && attacker.FightTimer <= 0f && attacker.PendingTeamId == 0)
+                        {
+                            attacker.FightTimer = 0.45f;
+                            attacker.PendingTeamId = 0;
+                            attacker.FightFocusPos = ev.ClashPos;
+                            CitizenLookup[ev.Attacker] = attacker;
+                        }
+                    }
+
+                    if (fxAddedThisFrame < 24 && fxEvents.Length < 48)
+                    {
+                        fxEvents.Add(new FightFxEvent
+                        {
+                            Position = ev.ClashPos,
+                            ColorA = actualOld < teams.Length ? teams[actualOld].Color : new float4(1f),
+                            ColorB = teams[ev.NewTeam].Color
+                        });
+                        fxAddedThisFrame++;
+                    }
+
+                    if (ev.NewTeam == CrowdConstants.TeamPlayer || actualOld == CrowdConstants.TeamPlayer)
+                    {
+                        fightsWithPlayer++;
+                    }
                     continue;
                 }
 
@@ -277,7 +381,9 @@ namespace CrowdCity
                 teams[ev.NewTeam] = newT;
 
                 c.TeamId = ev.NewTeam;
-                c.ConvertCooldown = 0.6f;
+                c.ConvertCooldown = 0.75f;
+                c.PendingTeamId = 0;
+                c.FightTimer = 0f;
                 c.FormationSlot = (ushort)math.max(0, newT.MemberCount - 1);
                 CitizenLookup[ev.Citizen] = c;
 
@@ -299,6 +405,14 @@ namespace CrowdCity
                 }
             }
 
+            if (fightsWithPlayer > 0)
+            {
+                sounds.Add(new SoundEventElement
+                {
+                    Type = CrowdConstants.SoundFight,
+                    Intensity = math.saturate(fightsWithPlayer * 0.35f)
+                });
+            }
             if (recruitedNeutralByPlayer > 0)
             {
                 sounds.Add(new SoundEventElement

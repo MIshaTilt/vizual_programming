@@ -15,6 +15,7 @@ namespace CrowdCity
         public const int ClipWalk = 1;
         public const int ClipRun = 2;
         public const int ClipCheer = 3;
+        public const int ClipFight = 4;
 
         public const byte MatchMenu = 0;
         public const byte MatchPlaying = 1;
@@ -27,6 +28,7 @@ namespace CrowdCity
         public const byte SoundCountdownTick = 3;
         public const byte SoundVictory = 4;
         public const byte SoundDefeat = 5;
+        public const byte SoundFight = 6;
 
         public const float SpatialCellSize = 2.5f;
     }
@@ -43,6 +45,9 @@ namespace CrowdCity
         public byte CurrentAnimIntent;
         public ushort FormationSlot;
         public float2 Velocity;
+        public float FightTimer;
+        public byte PendingTeamId;
+        public float2 FightFocusPos;
     }
 
     public struct ObstacleRect
@@ -64,6 +69,9 @@ namespace CrowdCity
     public struct CrowdConfig : IComponentData
     {
         public Entity CitizenPrefab;
+        public Entity CitizenPrefabCP;
+        public Entity CitizenPrefabSI;
+        public Entity CitizenPrefabBurberry;
         public int InitialNeutralCount;
         public int InitialTeamSize;
         public int AITeamCount;
@@ -72,6 +80,7 @@ namespace CrowdCity
         public float NeutralCaptureRadius;
         public float EnemyCaptureRadius;
         public float SeparationRadius;
+        public float FormationSpacing;
         public float BaseMoveSpeed;
         public float NeutralWalkSpeed;
         public BlobAssetReference<CityObstaclesBlob> ObstaclesBlob;
@@ -82,6 +91,7 @@ namespace CrowdCity
     public struct TeamStateElement : IBufferElementData
     {
         public byte TeamId;
+        public byte ClubId;
         public float4 Color;
         public float2 LeaderPos;
         public float2 LeaderVelocity;
@@ -101,6 +111,14 @@ namespace CrowdCity
         public float Intensity;
     }
 
+    [InternalBufferCapacity(32)]
+    public struct FightFxEvent : IBufferElementData
+    {
+        public float2 Position;
+        public float4 ColorA;
+        public float4 ColorB;
+    }
+
     public struct MatchState : IComponentData
     {
         public byte Phase;
@@ -108,8 +126,11 @@ namespace CrowdCity
         public int TotalAbsorbedByPlayer;
         public int TotalActiveCitizens;
         public byte WinnerTeamId;
+        public byte SelectedPlayerClubId;
         public byte StartRequested;
         public byte RestartRequested;
+        public byte ClubApplyRequested;
+        public byte ReturnToMenuRequested;
         public byte InitialSpawnDone;
         public int LastCountdownSecond;
     }
@@ -131,14 +152,18 @@ namespace CrowdCity
         public float2 Pos;
         public byte TeamId;
         public float ConvertCooldown;
+        public float FightTimer;
     }
 
     public struct ConvertEvent
     {
         public Entity Citizen;
         public Entity MeshEntity;
+        public Entity Attacker;
+        public float2 ClashPos;
         public byte OldTeam;
         public byte NewTeam;
+        public byte IsFightStart;
     }
 
     [ChunkSerializable]
@@ -223,11 +248,11 @@ namespace CrowdCity
         /// <summary>
         /// Computes a uniform Vogel-spiral formation offset in XZ around the team leader.
         /// </summary>
-        public static float2 GetFormationOffset(ushort slot, int entityIndex)
+        public static float2 GetFormationOffset(ushort slot, int entityIndex, float spacing = 0.56f)
         {
             const float goldenAngle = 2.39996323f; // pi * (3 - sqrt(5))
-            const float spacing = 0.56f;           // ~1.0m center-to-center spacing in Vogel disk
-            float r = (slot == 0) ? 0f : spacing * math.sqrt(slot + 0.35f);
+            float s = math.max(0.30f, spacing);
+            float r = (slot == 0) ? 0f : s * math.sqrt(slot + 0.35f);
             float theta = slot * goldenAngle;
             float jitterAng = (entityIndex * 2.17f) % 6.283185f;
             float jitterMag = 0.08f * ((entityIndex & 3) * 0.33f);
