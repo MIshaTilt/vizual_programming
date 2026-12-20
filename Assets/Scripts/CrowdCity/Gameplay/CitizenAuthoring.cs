@@ -22,6 +22,13 @@ namespace CrowdCity
                     meshEntity = GetEntity(smr.gameObject, TransformUsageFlags.Renderable);
                 }
 
+                AddComponent<CitizenWanderState>(entity);
+                AddComponent<CitizenFollowState>(entity);
+                AddComponent<CitizenFightState>(entity);
+                SetComponentEnabled<CitizenFollowState>(entity, false);
+                SetComponentEnabled<CitizenFightState>(entity, false);
+                AddComponent<CitizenMotion>(entity);
+
                 AddComponent(entity, new CitizenData
                 {
                     TeamId = CrowdConstants.TeamNeutral,

@@ -138,6 +138,7 @@ namespace CrowdCity
                 });
 
                 AddBuffer<TeamStateElement>(entity);
+                AddBuffer<CityFlowDirection>(entity);
                 AddBuffer<SoundEventElement>(entity);
                 AddBuffer<FightFxEvent>(entity);
                 AddComponent(entity, new SpatialGridHolder());

@@ -1,5 +1,6 @@
 using Unity.Burst;
 using Unity.Entities;
+using Unity.Collections;
 using Unity.Mathematics;
 
 namespace CrowdCity
@@ -8,6 +9,11 @@ namespace CrowdCity
     [BurstCompile]
     public partial struct CrowdLeaderAISystem : ISystem
     {
+        private CityFlowField _flow;
+
+        [BurstCompile]
+        public void OnDestroy(ref SystemState state) => _flow.Dispose();
+
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
@@ -60,7 +66,11 @@ namespace CrowdCity
                 teams[CrowdConstants.TeamPlayer] = player;
             }
 
-            // 2. Update AI Leaders (Teams 2..7)
+            var buffer = SystemAPI.GetBuffer<CityFlowDirection>(singleton);
+            _flow.Prepare(config, buffer);
+            var fields = buffer.Reinterpret<float2>().AsNativeArray();
+
+            // 2. AI leaders (teams 2..8) keep their original decision rules.
             for (int t = 2; t < teams.Length; t++)
             {
                 TeamStateElement ai = teams[t];
@@ -130,37 +140,55 @@ namespace CrowdCity
                     }
                 }
 
-                float2 toTarget = ai.TargetPos - ai.LeaderPos;
-                float len = math.length(toTarget);
-                if (len > 0.4f)
-                {
-                    float2 prevPos = ai.LeaderPos;
-                    float2 desiredDir = toTarget / len;
-
-                    // Look-ahead obstacle avoidance steering
-                    float2 probe = ai.LeaderPos + desiredDir * 2.4f;
-                    if (ObstacleMath.IsInsideAnyObstacle(probe, 0.7f, ref obstacles))
-                    {
-                        float2 left = new float2(-desiredDir.y, desiredDir.x);
-                        float2 right = new float2(desiredDir.y, -desiredDir.x);
-                        bool leftBlocked = ObstacleMath.IsInsideAnyObstacle(ai.LeaderPos + left * 2.4f, 0.7f, ref obstacles);
-                        desiredDir = leftBlocked ? right : left;
-                    }
-
-                    ai.MoveDir = math.normalizesafe(math.lerp(ai.MoveDir, desiredDir, math.saturate(dt * 8f)), desiredDir);
-                    ai.LeaderPos += ai.MoveDir * (config.BaseMoveSpeed * 0.92f * dt);
-                    ObstacleMath.ResolveObstacles(ref ai.LeaderPos, 0.9f, config.MapHalfSize, ref obstacles);
-                    ai.LeaderVelocity = dt > 1e-4f ? (ai.LeaderPos - prevPos) / dt : float2.zero;
-                }
-                else
-                {
-                    ai.LeaderVelocity = float2.zero;
-                }
-
+                MoveAI(ref ai, config, dt, ref _flow, fields);
                 teams[t] = ai;
             }
 
+            // 3. One shared field per team leads stragglers back to its moving center.
+            for (int t = CrowdConstants.TeamPlayer; t < teams.Length; t++)
+            {
+                if (teams[t].IsAlive != 0)
+                    _flow.UpdateField(fields, t, teams[t].LeaderPos);
+            }
+
             SystemAPI.SetComponent(singleton, new RandomStateData { Rng = rng });
+        }
+
+        public static void MoveAI(ref TeamStateElement ai, CrowdConfig config, float dt,
+            ref CityFlowField flow, NativeArray<float2> fields)
+        {
+            ref var obstacles = ref config.ObstaclesBlob.Value;
+            // Project flee targets back into the arena and out of buildings.
+            ObstacleMath.ResolveObstacles(ref ai.TargetPos, 1.1f, config.MapHalfSize, ref obstacles);
+            float2 toTarget = ai.TargetPos - ai.LeaderPos;
+            float len = math.length(toTarget);
+            if (len > 0.4f)
+            {
+                float2 prevPos = ai.LeaderPos;
+                float2 desiredDir = toTarget / len;
+                if (CityGrid.Blocked(ai.LeaderPos, ai.TargetPos, 0.89f, ref obstacles))
+                {
+                    int field = CrowdConstants.MaxTeams + ai.TeamId;
+                    flow.UpdateField(fields, field, ai.TargetPos);
+                    desiredDir = flow.Grid.Sample(fields, field, ai.LeaderPos);
+                    if (math.lengthsq(desiredDir) < 0.01f)
+                    {
+                        // No usable path. Request a new waypoint at the next decision.
+                        ai.TargetPos = ai.LeaderPos;
+                        ai.AiDecisionTimer = 0f;
+                    }
+                }
+
+                ai.MoveDir = desiredDir;
+                ai.LeaderPos += ai.MoveDir * (config.BaseMoveSpeed * 0.92f * dt);
+                ObstacleMath.ResolveObstacles(ref ai.LeaderPos, 0.9f, config.MapHalfSize, ref obstacles);
+                ai.LeaderVelocity = dt > 1e-4f ? (ai.LeaderPos - prevPos) / dt : float2.zero;
+            }
+            else
+            {
+                ai.MoveDir = float2.zero;
+                ai.LeaderVelocity = float2.zero;
+            }
         }
     }
 }

@@ -124,6 +124,8 @@ namespace CrowdCity
             }
 
             var citizenLookup = SystemAPI.GetComponentLookup<CitizenData>(false);
+            // Instantiate invalidates previously acquired dynamic buffers.
+            teams = SystemAPI.GetBuffer<TeamStateElement>(singletonEntity);
             var transformLookup = SystemAPI.GetComponentLookup<LocalTransform>(false);
             var animStateLookup = SystemAPI.GetComponentLookup<AnimationState>(false);
             var colorLookup = SystemAPI.GetComponentLookup<URPMaterialPropertyBaseColor>(false);
