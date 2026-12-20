@@ -184,10 +184,6 @@ namespace VisualProgramming.Capsules
         public float Health;
     }
 
-    public interface IStateTag
-    {
-    }
-
     public struct CapsuleChaseState : IComponentData, IEnableableComponent, IStateTag
     {
     }
@@ -214,11 +210,5 @@ namespace VisualProgramming.Capsules
         public NativeArray<float2> FlowDirections;
         public NativeArray<byte> WalkableCells;
         public NativeArray<byte> BaseCosts;
-    }
-
-    public struct FlowQueueNode
-    {
-        public int CellIndex;
-        public int Cost;
     }
 }

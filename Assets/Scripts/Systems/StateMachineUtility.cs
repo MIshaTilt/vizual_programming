@@ -1,8 +1,12 @@
 using System.Runtime.CompilerServices;
 using Unity.Entities;
 
-namespace VisualProgramming.Capsules
+namespace VisualProgramming
 {
+    public interface IStateTag
+    {
+    }
+
     public static class StateMachineUtility
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
