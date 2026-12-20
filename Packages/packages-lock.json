@@ -17,6 +17,24 @@
       },
       "hash": "30d22075093d1d35dfb0091c1c7550e9ad948577"
     },
+    "com.latios.latiosframework": {
+      "version": "https://github.com/Dreaming381/Latios-Framework.git",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.entities": "1.4.8",
+        "com.unity.entities.graphics": "1.4.21",
+        "com.unity.burst": "1.8.30"
+      },
+      "hash": "93a9756e76fc5a3691feaba76f16b8cdd25eef31"
+    },
+    "com.latios.latiosframework.addons": {
+      "version": "https://github.com/Dreaming381/Latios-Framework-Add-Ons.git",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "0e888e79b9ac4d87281094115566ad31145bb761"
+    },
     "com.unity.ai.navigation": {
       "version": "2.0.9",
       "depth": 0,
@@ -27,8 +45,8 @@
       "url": "https://packages.unity.com"
     },
     "com.unity.burst": {
-      "version": "1.8.29",
-      "depth": 0,
+      "version": "1.8.30",
+      "depth": 1,
       "source": "registry",
       "dependencies": {
         "com.unity.mathematics": "1.2.1",
